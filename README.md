@@ -224,6 +224,18 @@ Patch 1.5.0 (!)
   \* Note, the priority is given to custom settings. Also, they will not be overwritten by
   updates or new installations.
 
+  `conti [HH:MM|DURATION] [tmux-target] [message] [max-hours]` schedules a prompt
+  for an AI CLI in tmux (default message: `Continue`; default activity limit:
+  6 hours). With no arguments, it opens the pane picker and asks for a time
+  (empty means now). A bare `codex` or `claude` target with no tmux session of
+  that exact name starts the agent in a new pane (a background window in the
+  current session, or a detached session outside tmux) and schedules the prompt
+  there, waiting at least 20 seconds for the agent to boot. `conti -p` / `--panes` prints available panes to stdout;
+  `conti -q` / `--cancel` opens a picker to cancel one job, showing its PID,
+  pane and message. Both pickers use `fzf` when available and a numbered menu
+  otherwise. Scheduling prints a log path under `~/.cache/conti/` (or
+  `$XDG_CACHE_HOME/conti/`); check it for delivery errors. See `conti --help`.
+
     </details>
   </details>
 

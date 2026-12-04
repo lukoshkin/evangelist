@@ -812,6 +812,249 @@ HEAD
 TAIL
 }
 
+## Send a prompt to an AI CLI (Codex, Claude Code) running in a tmux pane at
+## a laptop-local clock time (e.g., right after a rate-limit reset). Holds off
+## sleep until the agent stops working: "esc to interrupt" (both CLIs show it
+## while busy; override with AI_BUSY_PATTERN) is absent for 3 checks in a row,
+## or max-hours run out. A time already passed today means tomorrow;
+## a duration (90, 30m, 2h) counts from now.
+## Without a time or target, asks for them (empty time = now).
+## Prints a per-job log path; check it for startup and delivery errors.
+## List panes with `conti -p`; pick a scheduled job to cancel with `conti -q`.
+## A bare `codex` or `claude` target with no session of that exact name starts
+## the agent in a new tmux window (in $PWD) and targets it.
+conti() {
+  case $1 in
+    -h|--help)
+      echo "Usage: conti [HH:MM|DURATION] [tmux-target] [message] [max-hours]"
+      echo "  -p, --panes   Print available tmux panes to stdout"
+      echo "  -q, --cancel  Pick a scheduled conti job to cancel"
+      echo "  With no arguments, pick a pane and enter a time (empty = now)."
+      echo "  Target 'codex' or 'claude' with no such session starts a new pane."
+      echo "  e.g. conti 14:01 codex-2:0.0 Continue 6"
+      echo "       conti 2h codex-2:0.0"
+      echo "       conti 30m claude 'Resume the plan'"
+      return ;;
+    -p|--panes|-q|--cancel)
+      [[ $# -eq 1 ]] || {
+        echo "conti: $1 does not take arguments" >&2
+        return 1
+      }
+      case $1 in
+        -p|--panes) _conti_list_panes ;;
+        -q|--cancel) _conti_cancel_job ;;
+      esac
+      return $? ;;
+    -*)
+      echo "conti: unknown option $1 (see conti --help)" >&2
+      return 1 ;;
+  esac
+  command -v systemd-inhibit >/dev/null || {
+    echo "systemd-inhibit not found"
+    return 1
+  }
+
+  local when=$1 target=$2 msg=${3:-Continue} max_hours=${4:-6}
+  if [[ -z $target ]]; then
+    target=$(_conti_pick_pane)
+    [[ -n $target ]] || return 1
+  fi
+  local spawned=0
+  if [[ $target = codex || $target = claude ]] &&
+     ! tmux has-session -t "=$target" 2>/dev/null; then
+    target=$(_conti_spawn_agent "$target") || return 1
+    spawned=1
+  fi
+  target=$(tmux display-message -p -t "$target" '#{pane_id}') || return 1
+  if [[ -z $when ]]; then
+    printf 'Time (HH:MM, empty = now): '
+    read -r when
+  fi
+
+  local delay log_dir log
+  delay=$(_delay_until "${when:-now}") || return 1
+  # Give a freshly started agent time to boot before typing into it.
+  (( spawned && delay < 20 )) && delay=20
+  log_dir="${XDG_CACHE_HOME:-$HOME/.cache}/conti"
+  mkdir -p "$log_dir" || return 1
+  log=$(mktemp "$log_dir/$(date +%Y%m%d-%H%M%S)-XXXX.log") || return 1
+
+  nohup systemd-inhibit --what=sleep:idle:handle-lid-switch \
+    --why="conti $target" sh -ec '
+    target=$1 msg=$3 pattern=$5
+    printf "%s Inhibitor acquired; waiting %s seconds for pane %s\n" "$(date -Is)" "$2" "$target"
+    sleep "$2"
+    printf "%s Typing message into pane %s\n" "$(date -Is)" "$target"
+    tmux send-keys -t "$target" -l "$msg"
+    sleep 1  # separate Enter, or the TUI may take it as a pasted newline
+    tmux send-keys -t "$target" Enter
+    printf "%s Enter sent; monitoring agent activity\n" "$(date -Is)"
+    sleep 60
+    idle=0 deadline=$(($(date +%s) + $4))
+    while [ $idle -lt 3 ] && [ "$(date +%s)" -lt $deadline ]; do
+      screen=$(tmux capture-pane -p -t "$target")
+      if printf "%s\n" "$screen" | tail -8 | grep -q "$pattern"; then
+        idle=0
+      else
+        idle=$((idle + 1))
+      fi
+      sleep 60
+    done
+    printf "%s Activity monitoring finished\n" "$(date -Is)"
+  ' _ "$target" "$delay" "$msg" $((max_hours * 3600)) \
+    "${AI_BUSY_PATTERN:-esc to interrupt}" </dev/null >"$log" 2>&1 &
+  local job_pid=$!
+  disown
+  echo "Scheduled '$msg' for $target at $(date -d "@$(($(date +%s) + delay))" '+%a %H:%M %Z') (PID: $job_pid; log: $log)"
+}
+
+## Start an AI CLI in a new tmux pane and print its pane id. Inside tmux it
+## opens a background window in the current session; outside, a detached
+## session named after the agent. The agent runs from an interactive shell so
+## the pane survives the agent exiting.
+_conti_spawn_agent() {
+  local agent=$1 pane
+  if [[ -n $TMUX ]]; then
+    pane=$(tmux new-window -d -P -F '#{pane_id}' -n "$agent" -c "$PWD") || return 1
+  else
+    pane=$(tmux new-session -d -P -F '#{pane_id}' -s "$agent" -c "$PWD") || return 1
+  fi
+  tmux send-keys -t "$pane" -l "$agent" || return 1
+  tmux send-keys -t "$pane" Enter || return 1
+  echo "Started $agent in $(tmux display-message -p -t "$pane" \
+    '#{session_name}:#{window_index}.#{pane_index}')" >&2
+  printf '%s\n' "$pane"
+}
+
+_conti_list_panes() {
+  tmux list-panes -a \
+    -F '#{session_name}:#{window_index}.#{pane_index}  #{pane_current_command}  #{pane_current_path}'
+}
+
+_conti_pick_pane() {
+  local panes
+  panes=$(_conti_list_panes) || return 1
+  _conti_pick "$panes" 'Pane> '
+}
+
+_conti_pick() {
+  local rows=$1 prompt=$2
+  if command -v fzf >/dev/null; then
+    local selected
+    selected=$(printf '%s\n' "$rows" | fzf --prompt="$prompt" --height=~40% --no-multi) || return 1
+    printf '%s\n' "${selected%% *}"
+    return
+  fi
+
+  local item line PS3=$prompt
+  local -a items=()
+  while IFS= read -r line; do
+    items+=("$line")
+  done <<<"$rows"
+  select item in "${items[@]}"; do
+    [[ -n $item ]] && break
+  done >&2
+  [[ -n $item ]] && printf '%s\n' "${item%% *}"
+}
+
+_conti_list_jobs() {
+  local pid arg msg
+  local -a args
+  while IFS= read -r pid; do
+    args=()
+    # Read argv boundaries: the worker script and prompt may contain newlines.
+    while IFS= read -r -d '' arg; do
+      args+=("$arg")
+    done 2>/dev/null < "/proc/$pid/cmdline"
+    set -- "${args[@]}"
+    [[ $# -eq 12 && $2 = --what=sleep:idle:handle-lid-switch &&
+       $3 = '--why=conti '* && $4 = sh && $5 = -ec && $7 = _ ]] || continue
+    msg=${10}
+    msg=${msg//$'\n'/\\n}
+    msg=${msg//$'\r'/\\r}
+    msg=${msg//$'\t'/\\t}
+    printf '%s  %s  %s\n' "$pid" "${8}" "$msg"
+  done < <(pgrep -u "$(id -u)" -f '^([^ ]*/)?systemd-inhibit --what=sleep:idle:handle-lid-switch --why=conti ')
+}
+
+_conti_cancel_job() {
+  local jobs pid
+  jobs=$(_conti_list_jobs) || return 1
+  if [[ -z $jobs ]]; then
+    echo "No scheduled conti jobs."
+    return
+  fi
+  pid=$(_conti_pick "$jobs" 'Cancel job (PID / pane / message)> ') || return 1
+  # Refresh after the picker: a job may have finished while the menu was open.
+  if ! _conti_list_jobs | cut -d' ' -f1 | command grep -qx "$pid"; then
+    echo "conti: job $pid is no longer running" >&2
+    return 1
+  fi
+  _conti_kill_tree "$pid" || return 1
+  echo "Cancelled conti job $pid."
+}
+
+_conti_kill_tree() {
+  local pid=$1 child
+  # Stop each parent before its children, so it cannot start another command.
+  kill -STOP "$pid" || return 1
+  while IFS= read -r child; do
+    _conti_kill_tree "$child"
+  done < <(pgrep -P "$pid")
+  kill -TERM "$pid"
+  kill -CONT "$pid"
+}
+
+## Run a command at a clock time (HH:MM; already passed today = tomorrow) or
+## after a duration (90 = seconds, 30m, 2h, 1d), holding off sleep until it
+## finishes. Only real commands run (no aliases/functions); wrap chains and
+## pipes in `bash -c '...'`. Output goes to ~/.cache/later/.
+## Check with `pgrep -af 'later '`, cancel with `pkill -f 'later <cmd>'`.
+later() {
+  if [[ $# -lt 2 || $1 = -h || $1 = --help ]]; then
+    echo "Usage: later HH:MM|DURATION command [args...]"
+    echo "  e.g. later 25m notify-send 'Pomodoro done'"
+    echo "       later 03:00 bash -c 'make backup && rsync ...'"
+    return
+  fi
+  command -v systemd-inhibit >/dev/null || {
+    echo "systemd-inhibit not found"
+    return 1
+  }
+
+  local delay
+  delay=$(_delay_until "$1") || return 1
+  shift
+  local log
+  mkdir -p "$HOME/.cache/later"
+  log=$(mktemp "$HOME/.cache/later/$(date +%Y%m%d-%H%M%S)-XXXX.log") || return 1
+  echo "Running '$*' at $(date -d "@$(($(date +%s) + delay))" '+%a %H:%M:%S') (log: $log)"
+  nohup systemd-inhibit --what=sleep:idle:handle-lid-switch --why="later $*" \
+    sh -c 'sleep "$1"; shift; exec "$@"' _ "$delay" "$@" >"$log" 2>&1 &
+  disown
+}
+
+## Print seconds until a clock time (next occurrence) or for N[s|m|h|d].
+_delay_until() {
+  local when=$1
+  if [[ $when =~ ^[0-9]+[smhd]?$ ]]; then
+    local n=${when%[smhd]}
+    case ${when#"$n"} in
+      m) n=$((n * 60)) ;;
+      h) n=$((n * 3600)) ;;
+      d) n=$((n * 86400)) ;;
+    esac
+    echo "$n"
+    return
+  fi
+
+  local at delay
+  at=$(date -d "$when" +%s) || return 1
+  delay=$((at - $(date +%s)))
+  ((delay < 0)) && delay=$((delay + 86400))
+  echo "$delay"
+}
+
 ## https://stackoverflow.com/questions/1527049
 join_by() {
   local d=$1 f=$2

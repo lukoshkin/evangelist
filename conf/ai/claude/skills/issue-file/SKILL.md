@@ -1,6 +1,6 @@
 ---
 name: issue-file
-description: Use when asked to file/open/create a GitHub issue. Supports `/issue-file [--ground] <description> [media]` (order arbitrary) for one-shot creation, or free-form requests like "write an issue for this", "log a bug", "open a ticket", "capture this for a fresh session", "ground it now". Defaults to light mode (no current-session exploration — preserves the active context); `--ground` opts into full grounding in this session.
+description: Use when asked to file/open/create a GitHub issue. Supports `/issue-file [--ground] description [media]` (order arbitrary) for one-shot creation, or free-form requests like "write an issue for this", "log a bug", "open a ticket", "capture this for a fresh session", "ground it now". Defaults to light mode (no current-session exploration — preserves the active context); `--ground` opts into full grounding in this session.
 ---
 
 # Filing GitHub Issues
@@ -37,7 +37,7 @@ Two modes trade current-session context against fix-session readiness:
 | `--ground` | Done with current work, or the fresh session benefits from a verified head start. | Open implicated files; cite `file.ext:line` with role. | Filled with what the code actually does. |
 
 Both modes still require: dupe check, label from `gh label list`, repro steps,
-screenshots committed under `.github/issue-assets/<NNN>/`, checkable
+screenshots saved locally (never committed) under `.github/issue-assets/<NNN>/`, checkable
 acceptance criteria, cross-links, resolution pointer.
 
 ## Workflow
@@ -59,7 +59,8 @@ acceptance criteria, cross-links, resolution pointer.
 4. **Create + attach + finalize.** Number isn't known until creation, so:
    - `gh issue create --label <l> --title "…" --body "stub"` → read `<NNN>`.
    - `mkdir -p .github/issue-assets/<NNN>/`, copy assets in with descriptive
-     names, `git add` + commit (so a fresh checkout has them).
+     names. Do **not** `git add` them: this directory is local to this machine
+     and must be gitignored; the issue body references the local path.
    - `gh issue edit <NNN> --body-file …` with the real body referencing the
      asset paths.
 5. **Report** the issue URL.
@@ -130,7 +131,8 @@ wrong line numbers).
 | Restating the symptom only | `--ground`: open the code, cite `file:line`. Light: still name 1–3 likely starting points + a way to confirm in Hypothesis. |
 | Opening files in light mode | If filing mid-task to preserve context, defer grounding — pass `--ground` only when intentional. |
 | Overclaiming the root cause | Mark it a hypothesis; give a way to confirm. |
-| Dropping the user's screenshot | Save to `.github/issue-assets/<NNN>/`, commit, reference it. |
+| Dropping the user's screenshot | Save to `.github/issue-assets/<NNN>/` (local, never committed), reference it. |
+| Committing issue assets | They are local-only; the directory is gitignored. |
 | Inventing a label | Only use labels from `gh label list`. |
 | Bundling unrelated problems | One issue per independent surface. |
 | Vague acceptance ("works correctly") | Make each criterion checkable in code or a log line. |
