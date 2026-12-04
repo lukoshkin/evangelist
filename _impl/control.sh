@@ -352,6 +352,37 @@ control::update() {
       fi
       ;;
 
+    zshrc)
+      ## Unlike bashrc/zshenv (external dotfiles patched via SED-UPDATE
+      ## markers), zshrc is fully owned by evangelist inside ZDOTDIR and
+      ## deployed as ".zshrc" at install time (install::zsh_settings).
+      ## Without this case, the generic 'zsh/' catch-all below would copy
+      ## it in as "$ZDOTDIR/zshrc" (no dot), leaving the active .zshrc
+      ## stale and creating a stray extra file.
+      if grep -q '^zsh' .update-list; then
+        ZDOTDIR=$(zsh -c 'echo $ZDOTDIR')
+
+        ## install::zsh_settings appends a `conda init` block (or, on the
+        ## miniconda-ZDOTDIR-bug fallback, splices one in from ~/.zshrc)
+        ## after the initial copy -- capture whatever is currently there
+        ## before a plain cp wipes it, using the same loose delimiter
+        ## match install::zsh_settings itself relies on.
+        local conda_blk
+        conda_blk=$(sed -n '/> conda init/,/< conda init/p' "$ZDOTDIR/.zshrc" 2>/dev/null)
+
+        cp $OBJ "$ZDOTDIR/.zshrc"
+        [[ -n $conda_blk ]] && printf '\n%s\n' "$conda_blk" >>"$ZDOTDIR/.zshrc"
+
+        ## A plain cp also overwrites the on-install "Dynamic (on-install)
+        ## imports" tail (custom.zsh source, zcomet compinit) that
+        ## install::zsh_settings appends via write::dynamic_imports.
+        ## Re-append it -- the function is idempotent/self-healing.
+        ## Dynamic imports must stay the last line in the rc file, so
+        ## this call comes after the conda-block restore above.
+        write::dynamic_imports "$ZDOTDIR/.zshrc"
+      fi
+      ;;
+
     tmux.conf)
       if grep -q '^tmux' .update-list; then
         ## A more stable way to determine the version of Tmux:

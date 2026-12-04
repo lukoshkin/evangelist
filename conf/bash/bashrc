@@ -1,10 +1,13 @@
 # .:!:. >SED-UPDATE .:!:.
 
-## Allow using ~/.local/bin instead of /usr/local/bin.
-## Must be set before the `which nvim` checks below — the Neovim AppImage
-## typically lives in ~/.local/bin, and those checks would silently
-## fall back to plain Vim if PATH weren't updated yet.
-export PATH="$PATH:$HOME/.local/bin"
+## Allow using ~/.local/bin instead of /usr/local/bin, and pick up globally
+## npm-installed CLIs (npm-global is the prefix `sudo.builder.sh`'s Node.js
+## installer configures — e.g. `npm install -g tree-sitter-cli`, needed for
+## Neovim's treesitter parser builds, lands its binary in npm-global/bin).
+## Both must be set before the `which nvim` checks below — the Neovim
+## AppImage typically lives in ~/.local/bin, and those checks would
+## silently fall back to plain Vim if PATH weren't updated yet.
+export PATH="$PATH:$HOME/.local/bin:$HOME/.local/share/npm-global/bin"
 
 ## Set initialization file for Vim.
 if grep -qE '^vim' "$EVANGELIST/.update-list"

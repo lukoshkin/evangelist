@@ -1,4 +1,7 @@
-export PATH="$HOME/.local/share/npm-global/bin:$PATH"
+# npm-global/bin (the prefix sudo.builder.sh's Node.js installer configures)
+# is already added to $PATH by conf/zsh/zshrc's core PATH export. Uncomment
+# below only if you use a different/custom npm prefix.
+# export PATH="$HOME/.local/share/npm-global/bin:$PATH"
 
 # --- Neovim minimal-startup flags (see conf/nvim/edge/lua/user/env.lua) ---
 # Uncomment to skip Mason, treesitter parser auto-install, UI chrome

@@ -18,11 +18,14 @@ SAVEHIST=$HISTSIZE
 ## - different shell (e.g. bash, spawned as a child process)
 ##   will use its own history settings.
 
-## Allow using ~/.local/bin instead of /usr/local/bin.
-## Must be set before the `which nvim` check below — the Neovim AppImage
-## typically lives in ~/.local/bin, and this alias block would silently
-## fall back to plain Vim if PATH weren't updated yet.
-export PATH="$HOME/.local/bin:$PATH"
+## Allow using ~/.local/bin instead of /usr/local/bin, and pick up globally
+## npm-installed CLIs (npm-global is the prefix `sudo.builder.sh`'s Node.js
+## installer configures — e.g. `npm install -g tree-sitter-cli`, needed for
+## Neovim's treesitter parser builds, lands its binary in npm-global/bin).
+## Both must be set before the `which nvim` check below — the Neovim
+## AppImage typically lives in ~/.local/bin, and this alias block would
+## silently fall back to plain Vim if PATH weren't updated yet.
+export PATH="$HOME/.local/bin:$HOME/.local/share/npm-global/bin:$PATH"
 
 ## Enforce the use of Neovim.
 ## This block should go before imports that might use it.
