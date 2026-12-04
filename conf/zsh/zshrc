@@ -18,6 +18,12 @@ SAVEHIST=$HISTSIZE
 ## - different shell (e.g. bash, spawned as a child process)
 ##   will use its own history settings.
 
+## Allow using ~/.local/bin instead of /usr/local/bin.
+## Must be set before the `which nvim` check below — the Neovim AppImage
+## typically lives in ~/.local/bin, and this alias block would silently
+## fall back to plain Vim if PATH weren't updated yet.
+export PATH="$HOME/.local/bin:$PATH"
+
 ## Enforce the use of Neovim.
 ## This block should go before imports that might use it.
 if which nvim &> /dev/null
@@ -37,9 +43,6 @@ then
       && cd - > /dev/null
   fi
 fi
-
-## Allow using ~/.local/bin instead of /usr/local/bin
-export PATH="$HOME/.local/bin:$PATH"
 
 ## Static imports.
 ## We import aliases & functions first to use `join_by` in 'extra.zsh'.

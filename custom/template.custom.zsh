@@ -1,4 +1,19 @@
 export PATH="$HOME/.local/share/npm-global/bin:$PATH"
+
+# --- Neovim minimal-startup flags (see conf/nvim/edge/lua/user/env.lua) ---
+# Uncomment to skip Mason, treesitter parser auto-install, UI chrome
+# (bufferline/lualine/notify), and Copilot, for a lighter startup on
+# weak/remote hosts. Keymaps and options are unaffected.
+# export NVIM_MINIMAL=1
+# Independent of NVIM_MINIMAL: make the Mason-installed basedpyright
+# binary reachable for Python go-to-definition/hover, without pulling
+# in mason.nvim or any other mason-installed server.
+# export NVIM_MINIMAL_PYLSP=1
+# Independent of NVIM_MINIMAL_PYLSP: still install the Python treesitter
+# parser under NVIM_MINIMAL, so plugins that parse Python (e.g.
+# pymove.nvim) keep working. Requires the `tree-sitter` CLI on $PATH.
+# export NVIM_MINIMAL_PYTS=1
+
 key_to_add=~/.ssh/some_key
 comment_in_key=<what you specified in -C option on the key creation>
 

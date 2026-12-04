@@ -1,5 +1,11 @@
 # .:!:. >SED-UPDATE .:!:.
 
+## Allow using ~/.local/bin instead of /usr/local/bin.
+## Must be set before the `which nvim` checks below — the Neovim AppImage
+## typically lives in ~/.local/bin, and those checks would silently
+## fall back to plain Vim if PATH weren't updated yet.
+export PATH="$PATH:$HOME/.local/bin"
+
 ## Set initialization file for Vim.
 if grep -qE '^vim' "$EVANGELIST/.update-list"
 then
@@ -44,9 +50,6 @@ fi
 
 export VISUAL
 export EDITOR=$VISUAL
-
-## Allow using ~/.local/bin instead of /usr/local/bin
-export PATH="$PATH:$HOME/.local/bin"
 
 ## Standard bash settings
 ### No need to export these variables, since
