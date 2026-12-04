@@ -33,6 +33,29 @@ class TestCopilotAdapter(unittest.TestCase):
         skill_md = home / ".copilot" / "skills" / "git-commit" / "SKILL.md"
         self.assertIn(skill_md, conv.files)
         self.assertIn("name: git-commit", conv.files[skill_md])
+
+    def test_description_with_colon_is_yaml_quoted(self):
+        # Regression: an unquoted description containing "word: rest" breaks
+        # YAML frontmatter parsing ("mapping values are not allowed here").
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            sources = _sources(root)
+            sources.commands.append(
+                Command(
+                    name="ensure_code_quality_plus",
+                    frontmatter={},
+                    body="Stricter variant of `/x`: review every violation.\n",
+                )
+            )
+            conv = copilot.convert(sources, home)
+
+        skill_md = home / ".copilot" / "skills" / "ensure-code-quality-plus" / "SKILL.md"
+        body = conv.files[skill_md]
+        self.assertIn(
+            'description: "Stricter variant of `/x`: review every violation."',
+            body,
+        )
         self.assertIn(home / ".copilot" / "copilot-instructions.md", conv.files)
         self.assertTrue(any("settings.json" in note for note in conv.notes))
         self.assertTrue(any("mcpServers" in note for note in conv.notes))

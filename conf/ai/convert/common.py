@@ -19,6 +19,14 @@ def slug(name: str) -> str:
     return name.strip().lower().replace("_", "-").replace(" ", "-")
 
 
+def yaml_quote(value: str) -> str:
+    """Render `value` as a double-quoted YAML plain-flow scalar so it is
+    always valid in a `key: value` frontmatter line, even when it contains
+    colons, backticks, or other characters that break unquoted YAML."""
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    return f'"{escaped}"'
+
+
 def rewrite_script_paths(text: str) -> str:
     """Repoint `~/.claude/scripts/...` references at the canonical
     scripts directory, so converted artifacts never depend on a

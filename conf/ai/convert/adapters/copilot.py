@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from convert.common import rewrite_script_paths, slug
+from convert.common import rewrite_script_paths, slug, yaml_quote
 from convert.emit import Conversion
 from convert.sources import Command, Sources
 
@@ -13,7 +13,7 @@ def _command_skill_body(cmd: Command) -> str:
         (ln.strip() for ln in cmd.body.splitlines() if ln.strip()), cmd.name
     )
     body = rewrite_script_paths(cmd.body)
-    return f"---\nname: {slug(cmd.name)}\ndescription: {description}\n---\n{body}"
+    return f"---\nname: {slug(cmd.name)}\ndescription: {yaml_quote(description)}\n---\n{body}"
 
 
 def _copilot_root(home: Path) -> Path:
