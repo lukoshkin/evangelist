@@ -33,11 +33,43 @@ local function packages_failed_from_log()
   return failed
 end
 
---- Packages mason.log recorded as having failed to install, keyed by name.
---- Exposed so other modules (e.g. mason-conform's auto-install) can skip
---- blindly retrying a package that is known to fail on every startup.
+--- Packages mason.log recorded as having failed to install (including
+--- transient causes like lockfile contention), keyed by name. A broad
+--- superset intentionally safe to retry via :MasonReinstall -- NOT safe
+--- to use as a "don't auto-install this" skip-list (see
+--- packages_hard_failed_from_log for that).
 --- @return table<string, true>
 function M.packages_failed_from_log() return packages_failed_from_log() end
+
+--- Packages whose *last* mason.log entry was a genuine install failure --
+--- unlike packages_failed_from_log(), this ignores transient causes
+--- (lockfile contention, an aborted install) and un-fails a package once
+--- a later log line records success, so it's safe to use as a "skip
+--- auto-install for this one" list (e.g. mason-conform's auto_install)
+--- without permanently blacklisting a package over one flaky run.
+--- @return table<string, string> package name -> last failure's error text
+function M.packages_hard_failed_from_log()
+  local log_path = vim.fn.stdpath "state" .. "/mason.log"
+  local ok, log_lines = pcall(vim.fn.readfile, log_path)
+  log_lines = ok and log_lines or {}
+
+  local failed = {}
+  for _, line in ipairs(log_lines) do
+    local name = line:match "Package%(name=([%w%._%-%+]+)%)"
+    if name then
+      if line:find "Installation succeeded for" then
+        failed[name] = nil
+      elseif line:find "Installation failed for" then
+        local transient = line:find "Lockfile"
+          or line:find "Installation was aborted"
+        if not transient then
+          failed[name] = line:match "error=(.*)$" or line
+        end
+      end
+    end
+  end
+  return failed
+end
 
 --- @param pkg mason-core.Package
 --- @param name string

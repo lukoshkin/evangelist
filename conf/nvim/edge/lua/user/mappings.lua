@@ -272,7 +272,11 @@ api.nvim_create_user_command(
         string.format("- %s (since %s): %s", name, info.timestamp, info.error)
       )
     end
-    vim.notify(table.concat(lines, "\n"), vim.log.levels.WARN, { title = "Quarantined plugins" })
+    vim.notify(
+      table.concat(lines, "\n"),
+      vim.log.levels.WARN,
+      { title = "Quarantined plugins" }
+    )
   end,
   { desc = "List plugins quarantined by user.health after a failed load" }
 )
@@ -280,18 +284,28 @@ api.nvim_create_user_command(
 api.nvim_create_user_command(
   "UserPluginHealthReset",
   function(opts)
-    local name = opts.args ~= "" and opts.args or "all"
-    require("user.health").reset(name)
+    if opts.args == "" then
+      vim.notify(
+        "Specify a plugin name or `all`, e.g. `:UserPluginHealthReset all`.",
+        vim.log.levels.WARN
+      )
+      return
+    end
+    require("user.health").reset(opts.args)
     vim.notify(
-      name == "all" and "Cleared all quarantined plugins."
-        or string.format("Cleared quarantine for %q.", name),
+      opts.args == "all" and "Cleared all quarantined plugins."
+        or string.format("Cleared quarantine for %q.", opts.args),
       vim.log.levels.INFO
     )
   end,
   {
-    nargs = "?",
-    complete = function() return vim.tbl_keys(require("user.health").list()) end,
-    desc = "Clear a plugin's quarantine (or all, if no name given) so it loads again",
+    nargs = 1,
+    complete = function()
+      local names = vim.tbl_keys(require("user.health").list())
+      table.insert(names, "all")
+      return names
+    end,
+    desc = "Clear a plugin's quarantine (name, or `all`) so it loads again",
   }
 )
 

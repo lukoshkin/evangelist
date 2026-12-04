@@ -111,6 +111,25 @@ local format_buffer_in_neovim = {
   end,
 }
 
+local health = require "user.health"
+local mcp_hub_available = vim.fn.executable "mcp-hub" == 1
+if not vim.g.nvim_minimal then
+  if mcp_hub_available then
+    --- Self-heal: clear any stale quarantine entry now that the binary is
+    --- actually present (e.g. after a manual `npm install -g mcp-hub`).
+    health.reset "mcphub.nvim"
+  else
+    --- Visible (once) via :UserPluginHealth / :checkhealth user, instead
+    --- of the plugin silently vanishing with `cond == false` and no trace.
+    health.quarantine(
+      "mcphub.nvim",
+      "mcp-hub executable not found on $PATH -- run"
+        .. " `npm install -g mcp-hub@latest`"
+        .. " (or `:Lazy build mcphub.nvim`), then restart to re-enable."
+    )
+  end
+end
+
 return {
   "ravitemer/mcphub.nvim",
   dependencies = { "nvim-lua/plenary.nvim" },
@@ -120,8 +139,8 @@ return {
   --- Skip loading (and its "mcp-hub executable not found" warning on every
   --- startup) if the `build` step above never actually succeeded. Re-run
   --- `:Lazy build mcphub.nvim` (or fix npm/proxy config) then restart to
-  --- pick it up again -- no quarantine file to reset here.
-  cond = not vim.g.nvim_minimal and vim.fn.executable "mcp-hub" == 1,
+  --- pick it up again -- fully self-healing, re-checked every startup.
+  cond = not vim.g.nvim_minimal and mcp_hub_available,
   opts = {
     extensions = {
       -- avante = { make_slash_commands = true },

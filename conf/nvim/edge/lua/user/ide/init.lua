@@ -52,17 +52,26 @@ return {
     dependencies = {
       "williamboman/mason.nvim",
       "stevearc/conform.nvim",
+      --- user.mason-reinstall (required unconditionally below) depends on
+      --- plenary.log; declare it so a missing/broken plenary is Lazy's
+      --- problem to report, not an uncaught error out of this config fn.
+      "nvim-lua/plenary.nvim",
     },
     config = function()
       local mapping = require "mason-conform.mapping"
+      local health = require "user.health"
 
       local function auto_install()
         local config = require("mason-conform").config
         local formatters_by_ft = require("conform").formatters_by_ft
-        --- Packages known (from mason.log) to have failed before -- skip
-        --- retrying them blindly on every startup; use `:MasonReinstall`
-        --- or `:MasonForcePackage <name>` to retry explicitly.
-        local known_failed = require("user.mason-reinstall").packages_failed_from_log()
+        --- Packages whose last mason.log entry was a genuine (non-
+        --- transient) failure -- skip retrying them blindly on every
+        --- startup; quarantine them (one-time notification, visible via
+        --- :UserPluginHealth) instead. Use `:UserPluginHealthReset` after
+        --- fixing the underlying issue, or `:MasonForcePackage <name>` /
+        --- `:MasonReinstall` to retry explicitly.
+        local known_failed = require("user.mason-reinstall")
+          .packages_hard_failed_from_log()
 
         local formatters_to_install = {}
         for _, formatters in pairs(formatters_by_ft) do
@@ -86,8 +95,16 @@ return {
 
         for conformFormatter, _ in pairs(formatters_to_install) do
           local package = mapping.conform_to_package[conformFormatter]
-          if package ~= nil and not known_failed[package] then
-            require("mason-conform.install").try_install(package)
+          if package ~= nil then
+            local quarantine_key = "mason:" .. package
+            if known_failed[package] then
+              health.quarantine(quarantine_key, known_failed[package])
+            else
+              if health.is_quarantined(quarantine_key) then
+                health.reset(quarantine_key)
+              end
+              require("mason-conform.install").try_install(package)
+            end
           end
         end
       end

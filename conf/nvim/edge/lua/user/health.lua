@@ -31,11 +31,23 @@ local function load_state()
   if not decode_ok or type(decoded) ~= "table" then
     return {}
   end
+  --- Drop any entry that isn't a well-formed `{error, timestamp}` table
+  --- (e.g. from hand-editing the state file) so callers can safely index
+  --- `info.timestamp`/`info.error` without extra nil-checks everywhere.
+  for name, info in pairs(decoded) do
+    if type(info) ~= "table" then
+      decoded[name] = nil
+    end
+  end
   return decoded
 end
 
 local function save_state(state)
-  local ok, encoded = pcall(vim.json.encode, state)
+  --- `vim.json.encode({})` serializes an empty Lua table as a JSON array
+  --- (`[]`); force the object form (`{}`) so the file's schema is
+  --- consistent regardless of whether anything is quarantined.
+  local to_encode = vim.tbl_isempty(state) and vim.empty_dict() or state
+  local ok, encoded = pcall(vim.json.encode, to_encode)
   if ok then
     pcall(vim.fn.writefile, { encoded }, state_file)
   end

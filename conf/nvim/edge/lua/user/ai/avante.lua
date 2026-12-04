@@ -65,7 +65,10 @@ return {
   },
   opts = {
     system_prompt = function()
-      local hub = require("mcphub").get_hub_instance()
+      --- mcphub.nvim's `cond` can be false (e.g. mcp-hub not installed),
+      --- in which case lazy.nvim errors on any `require("mcphub")`.
+      local ok, mcphub = pcall(require, "mcphub")
+      local hub = ok and mcphub.get_hub_instance()
       local mcp_prompts = hub and hub:get_active_servers_prompt() or ""
 
       local file_path = os.getenv "EVANGELIST"
@@ -138,7 +141,8 @@ return {
       docker_extra_args = "", -- Extra arguments to pass to the docker command
     },
     custom_tools = function()
-      return { require("mcphub.extensions.avante").mcp_tool() }
+      local ok, ext = pcall(require, "mcphub.extensions.avante")
+      return ok and { ext.mcp_tool() } or {}
     end,
     behaviour = {
       auto_suggestions = false, -- Experimental stage
