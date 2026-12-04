@@ -247,7 +247,8 @@ we use `.get` or check on None
 
 For commit-message style (House Style, symbols, grouping, examples), use the
 `git-commit` skill — it owns the full convention. Don't duplicate the rules
-here.
+here. Don't include Co-Authored-By lines - it is prohibited on this device.
+Neither mention Claude in the code
 
 ## Command Safety
 

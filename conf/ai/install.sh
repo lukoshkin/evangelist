@@ -29,7 +29,7 @@ TOOL="${_positional[1]:-all}"
 ## --- symlink the canonical Claude artifacts into ~/.claude ---
 mkdir -p "$HOME/.claude"
 
-CLAUDE_ITEMS=(commands skills scripts CLAUDE.md statusline.sh settings.json)
+CLAUDE_ITEMS=(commands skills scripts statusline.sh settings.json)
 _conflicts=()
 for item in "${CLAUDE_ITEMS[@]}"; do
   src="$CLAUDE_SRC/$item"
@@ -57,6 +57,18 @@ for item in "${CLAUDE_ITEMS[@]}"; do
   ln -sfn "$src" "$dst"
 done
 echo "Linked Claude Code artifacts into ~/.claude"
+
+## CLAUDE.md is a per-machine copy, never a symlink: the repo version is
+## the union across environments and each environment must trim it.
+_claude_md="$HOME/.claude/CLAUDE.md"
+if [[ -L "$_claude_md" ]]; then
+  rm -f "$_claude_md"
+fi
+if [[ ! -e "$_claude_md" ]]; then
+  cp "$CLAUDE_SRC/CLAUDE.md" "$_claude_md"
+  echo "Copied CLAUDE.md to $_claude_md (not linked)."
+  echo "Ask your assistant to adapt it to this machine: remove sections that don't apply here."
+fi
 
 [[ "$TOOL" == claude ]] && exit 0
 

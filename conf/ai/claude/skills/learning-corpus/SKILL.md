@@ -121,3 +121,91 @@ Otherwise:
    always the source of truth and is already current).
 2. Otherwise run `python3 build_viewer.py` with cwd = `<corpus-root>`.
 3. Report: "Rendered. Open `<corpus-root>/index.html`."
+
+## Lesson pages (hand-authored HTML teaching material)
+
+When a caller teaches a topic with a written lesson (rather than only notes),
+the lesson is a self-contained HTML page next to the topic's overview:
+`<corpus-root>/NN-<slug>/lesson-NN-<name>.html`. Link it from the overview
+under a `## Lessons` section. The corpus ignores generated `*.html`, so keep
+an exception for lesson pages (`!*/lesson-*.html` in `.gitignore`).
+
+### HTML construction
+
+Load the `artifact-design` skill before writing a lesson page and follow it
+for structure and styling: color tokens on `:root` with light and dark
+variants (media query plus `[data-theme]`), an explicit `body` background,
+a 16px side gutter and phone-width layout, a real `<title>`, and a Google
+Fonts pairing. Lesson pages are written as fragments (no `<!doctype>`,
+`<html>` or `<head>`), matching the Artifact tool's contract, so they can be
+published as artifacts unchanged. Opened as a plain local file, a fragment
+renders in quirks mode with no viewport meta; if a page must be read on a
+phone as a file, add a doctype and
+`<meta name="viewport" content="width=device-width, initial-scale=1">`.
+
+### Math rendering
+
+Write every formula in LaTeX and render it with MathJax 3, loaded from cdnjs
+with a pinned version, in the SVG output (it needs no font downloads):
+
+```html
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js"></script>
+```
+
+- Inline math is `\( ... \)`, display math is `\[ ... \]` inside a
+  `<div class="formula">` (code-background box with `overflow-x: auto`).
+  Use `\begin{aligned}` to align multi-line derivations at `=`.
+- Style `mjx-container { color: var(--ink) }` so formulas follow the theme.
+- Scope any custom SVG CSS to the diagrams (for example `figure > svg`).
+  A global `svg { width: 100%; ... }` rule also hits MathJax's inline SVG
+  glyphs and blows formulas up to page size.
+- Keep notation readable: avoid small subscripts-of-subscripts such as
+  `z_{1-\alpha/2}` (write the quantile as `\Phi^{-1}(0.975)`), give each
+  symbol one meaning on the page (do not reuse `T` for both a treatment
+  assignment and a test statistic, or `p` for both a rate and a p-value),
+  and define every symbol where it first appears.
+- Write `<` as `\lt` or `&lt;` inside math so the HTML parser does not treat
+  it as a tag.
+- The script tag carries no Subresource Integrity hash. That is acceptable
+  for private study pages. Add `integrity="sha384-..." crossorigin="anonymous"`
+  (take the hash from cdnjs) before sharing a page more widely.
+- MathJax needs a network connection. For contexts that do not run scripts
+  (phone file previewers), pre-render the LaTeX to MathML with
+  `pandoc -f markdown -t html --mathml` and strip the scripts.
+
+### Glossary: only on request
+
+Never prepare a glossary in advance. Write the lesson as for a topic the user
+already knows, using terms plainly. Add a glossary only when the user asks
+about specific terms, and then include just those terms (plus any closely tied
+ones needed to read them). Put it in a collapsed block (see below), never
+open by default.
+
+### Details: inline for small, collapsed for big
+
+When the user asks a follow-up that changes the lesson:
+
+- **Small correction or clarification** (a symbol definition, a one-line
+  reason, a notation fix, a number): edit it inline in the main text.
+- **Bigger addition** (a derivation, a worked example, a figure, a multi-step
+  explanation, a measurement recipe): put it in an expandable block that is
+  closed by default, so the main text stays short and the user opens the
+  detail only when needed:
+
+  ```html
+  <details class="more"><summary>Short title of the detail</summary>
+    <div class="inner"> ...content... </div>
+  </details>
+  ```
+
+  CSS (once per page):
+  `details.more { border:1px solid var(--rule); border-radius:6px; background:var(--surface); padding:0 14px }`,
+  `details.more > summary { cursor:pointer; padding:12px 0; font-weight:600; color:var(--accent) }`,
+  `details.more[open] > summary { border-bottom:1px solid var(--rule); margin-bottom:14px }`,
+  `details.more > .inner { display:flex; flex-direction:column; gap:14px; padding-bottom:14px }`.
+
+Leave a one- or two-sentence takeaway visible next to a collapsed detail when
+the main text would otherwise lose its thread.

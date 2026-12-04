@@ -24,7 +24,8 @@ under `$XDG_STATE_HOME/evangelist/` (`ai-tool`, `ai-mode`) and reused by
 
 ## After editing an artifact
 
-The Claude artifacts are symlinked, so edits are saved immediately. The
+The Claude artifacts are symlinked, so edits are saved immediately (except
+`CLAUDE.md`, which is copied once per machine and adapted locally). The
 other tools' files are generated — run `evangelist update ai` to refresh
 them.
 
