@@ -33,6 +33,12 @@ local function packages_failed_from_log()
   return failed
 end
 
+--- Packages mason.log recorded as having failed to install, keyed by name.
+--- Exposed so other modules (e.g. mason-conform's auto-install) can skip
+--- blindly retrying a package that is known to fail on every startup.
+--- @return table<string, true>
+function M.packages_failed_from_log() return packages_failed_from_log() end
+
 --- @param pkg mason-core.Package
 --- @param name string
 --- @param on_done fun(status: "installed"|"failed")

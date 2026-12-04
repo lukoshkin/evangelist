@@ -59,6 +59,10 @@ return {
       local function auto_install()
         local config = require("mason-conform").config
         local formatters_by_ft = require("conform").formatters_by_ft
+        --- Packages known (from mason.log) to have failed before -- skip
+        --- retrying them blindly on every startup; use `:MasonReinstall`
+        --- or `:MasonForcePackage <name>` to retry explicitly.
+        local known_failed = require("user.mason-reinstall").packages_failed_from_log()
 
         local formatters_to_install = {}
         for _, formatters in pairs(formatters_by_ft) do
@@ -82,7 +86,7 @@ return {
 
         for conformFormatter, _ in pairs(formatters_to_install) do
           local package = mapping.conform_to_package[conformFormatter]
-          if package ~= nil then
+          if package ~= nil and not known_failed[package] then
             require("mason-conform.install").try_install(package)
           end
         end

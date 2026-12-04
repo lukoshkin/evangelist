@@ -256,6 +256,45 @@ api.nvim_create_user_command(
   }
 )
 
+api.nvim_create_user_command(
+  "UserPluginHealth",
+  function()
+    local health = require "user.health"
+    local state = health.list()
+    if vim.tbl_isempty(state) then
+      vim.notify("No plugins are currently quarantined.", vim.log.levels.INFO)
+      return
+    end
+    local lines = {}
+    for name, info in pairs(state) do
+      table.insert(
+        lines,
+        string.format("- %s (since %s): %s", name, info.timestamp, info.error)
+      )
+    end
+    vim.notify(table.concat(lines, "\n"), vim.log.levels.WARN, { title = "Quarantined plugins" })
+  end,
+  { desc = "List plugins quarantined by user.health after a failed load" }
+)
+
+api.nvim_create_user_command(
+  "UserPluginHealthReset",
+  function(opts)
+    local name = opts.args ~= "" and opts.args or "all"
+    require("user.health").reset(name)
+    vim.notify(
+      name == "all" and "Cleared all quarantined plugins."
+        or string.format("Cleared quarantine for %q.", name),
+      vim.log.levels.INFO
+    )
+  end,
+  {
+    nargs = "?",
+    complete = function() return vim.tbl_keys(require("user.health").list()) end,
+    desc = "Clear a plugin's quarantine (or all, if no name given) so it loads again",
+  }
+)
+
 --- Remove entry from quickfix list with dd.
 api.nvim_create_autocmd("FileType", {
   pattern = "qf",

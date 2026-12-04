@@ -117,7 +117,11 @@ return {
   --- May require manual installation with "sudo"
   build = "npm install -g mcp-hub@latest",
   event = "VeryLazy",
-  cond = not vim.g.nvim_minimal,
+  --- Skip loading (and its "mcp-hub executable not found" warning on every
+  --- startup) if the `build` step above never actually succeeded. Re-run
+  --- `:Lazy build mcphub.nvim` (or fix npm/proxy config) then restart to
+  --- pick it up again -- no quarantine file to reset here.
+  cond = not vim.g.nvim_minimal and vim.fn.executable "mcp-hub" == 1,
   opts = {
     extensions = {
       -- avante = { make_slash_commands = true },
