@@ -155,11 +155,20 @@ them, so the roadmap doesn't duplicate spec content. -->
 > [roadmap front page](README.md) (which carries
 > `## Now` / `## Recently shipped` / `## Later`) and from `git log`
 > (raw commits): this file is the curated story.
+>
+> **Format.** Each entry is `## YYYY-MM-DD — Title` followed by a
+> `Tags:` line; `###` only inside an entry. Append new entries at the end.
+>
+> **Don't read this file whole once it grows.** Index:
+> `grep -nE '^## [0-9]{4}-' docs/roadmap/phases.md`; by tag:
+> `grep -n -B1 -E '^Tags:.*\b<tag>\b' docs/roadmap/phases.md`; one entry:
+> `awk '/^## <date> — <title prefix>/{f=1;print;next} /^## /{f=0} f' docs/roadmap/phases.md`.
 
 <!-- First phase entry template (delete this comment block when
 writing your first real entry):
 
-## Phase 1 — <name>
+## YYYY-MM-DD — Phase 1: <name>
+Tags: <area>, <area>
 
 One-paragraph summary of what shipped. Key code paths:
 `src/...` , `web/...` . Decisions made and *why*. Open

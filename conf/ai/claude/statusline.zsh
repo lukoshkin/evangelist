@@ -1,38 +1,19 @@
 #!/usr/bin/env zsh
-## Claude Code statusline (two lines):
-##   row 1: cwd · git branch · context bar
-##   row 2: [5h% (↻…) · 7d% (↻…) ·] $cost
+## Claude Code statusline (one line): cwd · git branch · context bar
+## Usage limits (5h/7d) are shown by the ribbon plugin instead.
 ##
-## zsh variant — macOS compatible (date -r for epoch, no mapfile).
+## zsh variant — macOS compatible (no mapfile).
 
 input=$(cat)
 
 fields=( ${(f)"$(echo "$input" | jq -r '
   .workspace.current_dir // .cwd // "",
-  (.context_window.used_percentage // 0 | floor),
-  (.cost.total_cost_usd // 0),
-  has("rate_limits"),
-  (.rate_limits.five_hour.used_percentage // 0 | floor),
-  (.rate_limits.seven_day.used_percentage // 0 | floor),
-  (.rate_limits.five_hour.resets_at // 0),
-  (.rate_limits.seven_day.resets_at // 0)
+  (.context_window.used_percentage // 0 | floor)
 ')"} )
 
 ## zsh arrays are 1-indexed
 cwd=${fields[1]}
 pct=${fields[2]}
-cost=${fields[3]}
-subscriber=${fields[4]}
-five_hr=${fields[5]}
-seven_day=${fields[6]}
-five_hr_reset=${fields[7]}
-seven_day_reset=${fields[8]}
-
-## Short local-time label for a Unix-epoch reset, e.g. "Sat 18:42".
-## macOS date uses -r <epoch>, not -d @<epoch>.
-fmt_reset() {
-  [[ "$1" -gt 0 ]] 2>/dev/null && date -r "$1" +'%a %H:%M' 2>/dev/null
-}
 
 [[ -z "$cwd" ]] && cwd=$(pwd)
 [[ "$pct" -gt 100 ]] 2>/dev/null && pct=100
@@ -101,26 +82,12 @@ pad=$(printf "%${empty}s")
 bar="${fill// /█}${pad// /░}"
 
 pipe=" ${DIM}|${RESET} "
-dot=" ${DIM}·${RESET} "
-cost_seg="${YELLOW}💰 $(printf '%.2f' "$cost")${RESET}"
 
 line="${PWD_COLOR} ${disp_cwd} ${RESET}"
 if [[ -n "$branch" ]]; then
   line="${line}  ${BRANCH_COLOR}🌿 ${branch}${RESET}${pipe}${bar_color}${bar}${RESET} ${pct}% ctx"
 else
   line="${line}  ${bar_color}${bar}${RESET} ${pct}% ctx"
-fi
-
-if [[ "$subscriber" = "true" ]]; then
-  five_hr_color=$(pct_color "$five_hr")
-  seven_day_color=$(pct_color "$seven_day")
-  five_hr_at=$(fmt_reset "$five_hr_reset")
-  seven_day_at=$(fmt_reset "$seven_day_reset")
-  five_hr_suffix=${five_hr_at:+ ${DIM}(↻${five_hr_at})${RESET}}
-  seven_day_suffix=${seven_day_at:+ ${DIM}(↻${seven_day_at})${RESET}}
-  line="${line}\n${DIM}5h${RESET} ${five_hr_color}${five_hr}%${RESET}${five_hr_suffix}${dot}${DIM}7d${RESET} ${seven_day_color}${seven_day}%${RESET}${seven_day_suffix}${dot}${cost_seg}"
-else
-  line="${line}\n${cost_seg}"
 fi
 
 printf '%b\n' "$line"

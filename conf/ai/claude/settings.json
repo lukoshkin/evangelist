@@ -10,6 +10,7 @@
   "permissions": {
     "allow": [
       "Read(.env.example)",
+      "Edit(.env.example)",
       "Bash(uv run:*)",
       "Bash(git status:*)",
       "Bash(git add:*)",
@@ -34,16 +35,27 @@
       "Edit(~/.claude/scripts/**)",
       "Bash(curl:*)",
       "Bash(rm -rf:*)",
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Read(./secrets/**)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.*.local)",
+      "Read(**/.env.development)",
+      "Read(**/.env.production)",
+      "Read(**/.env.staging)",
+      "Read(**/.env.test)",
+      "Read(**/secrets/**)",
       "Read(**/*credentials*)",
       "Read(**/*.session)",
       "Read(**/*.session-journal)"
-    ]
+    ],
+    "defaultMode": "auto"
   },
   "model": "opus",
   "enableAllProjectMcpServers": true,
+  "skillOverrides": {
+    "jira-bootstrap": "off",
+    "lvlup-session": "off",
+    "parallel-tasks": "off"
+  },
   "hooks": {
     "Stop": [
       {
@@ -65,14 +77,38 @@
     "context7@claude-plugins-official": true,
     "feature-dev@claude-plugins-official": true,
     "pyright-lsp@claude-plugins-official": true,
-    "code-simplifier@claude-plugins-official": true,
-    "claude-md-management@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": false,
+    "claude-md-management@claude-plugins-official": false,
     "security-guidance@claude-plugins-official": true,
     "ralph-loop@claude-plugins-official": true,
     "superpowers@claude-plugins-official": true,
-    "claude-code-setup@claude-plugins-official": true,
-    "telegram@claude-plugins-official": true,
-    "playwright@claude-plugins-official": true
+    "claude-code-setup@claude-plugins-official": false,
+    "telegram@claude-plugins-official": false,
+    "playwright@claude-plugins-official": true,
+    "ribbon@robonuggets": true,
+    "ponytail@ponytail": true
+  },
+  "extraKnownMarketplaces": {
+    "robonuggets": {
+      "source": {
+        "source": "github",
+        "repo": "robonuggets/ribbon"
+      }
+    },
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    }
+  },
+  "pluginConfigs": {
+    "ponytail@ponytail": {
+      "options": {
+        "ledger": true,
+        "sendNames": false
+      }
+    }
   },
   "plansDirectory": "./docs/plans",
   "voice": {

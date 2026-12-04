@@ -834,6 +834,7 @@ conti() {
       echo "  e.g. conti 14:01 codex-2:0.0 Continue 6"
       echo "       conti 2h codex-2:0.0"
       echo "       conti 30m claude 'Resume the plan'"
+      echo "       conti 30m claude 'Continue\\nStop after task 8'  (\\n = line break)"
       return ;;
     -p|--panes|-q|--cancel)
       [[ $# -eq 1 ]] || {
@@ -855,6 +856,7 @@ conti() {
   }
 
   local when=$1 target=$2 msg=${3:-Continue} max_hours=${4:-6}
+  msg=${msg//\\n/$'\n'}
   if [[ -z $target ]]; then
     target=$(_conti_pick_pane)
     [[ -n $target ]] || return 1
@@ -879,13 +881,17 @@ conti() {
   mkdir -p "$log_dir" || return 1
   log=$(mktemp "$log_dir/$(date +%Y%m%d-%H%M%S)-XXXX.log") || return 1
 
-  nohup systemd-inhibit --what=sleep:idle:handle-lid-switch \
-    --why="conti $target" sh -ec '
+  _nohup_awake "conti $target" sh -ec '
     target=$1 msg=$3 pattern=$5
     printf "%s Inhibitor acquired; waiting %s seconds for pane %s\n" "$(date -Is)" "$2" "$target"
     sleep "$2"
     printf "%s Typing message into pane %s\n" "$(date -Is)" "$target"
-    tmux send-keys -t "$target" -l "$msg"
+    first=1
+    printf "%s\n" "$msg" | while IFS= read -r line; do
+      [ $first = 1 ] || tmux send-keys -t "$target" C-j
+      first=0
+      [ -z "$line" ] || tmux send-keys -t "$target" -l "$line"
+    done
     sleep 1  # separate Enter, or the TUI may take it as a pasted newline
     tmux send-keys -t "$target" Enter
     printf "%s Enter sent; monitoring agent activity\n" "$(date -Is)"
@@ -1029,9 +1035,24 @@ later() {
   mkdir -p "$HOME/.cache/later"
   log=$(mktemp "$HOME/.cache/later/$(date +%Y%m%d-%H%M%S)-XXXX.log") || return 1
   echo "Running '$*' at $(date -d "@$(($(date +%s) + delay))" '+%a %H:%M:%S') (log: $log)"
-  nohup systemd-inhibit --what=sleep:idle:handle-lid-switch --why="later $*" \
+  _nohup_awake "later $*" \
     sh -c 'sleep "$1"; shift; exec "$@"' _ "$delay" "$@" >"$log" 2>&1 &
   disown
+}
+
+## Exec a command under nohup while holding off sleep. GNOME's idle
+## auto-suspend skips systemd-inhibit blocks taken by the same user, so also
+## take a GNOME session inhibitor when a GNOME session answers. Run it
+## backgrounded (`_nohup_awake WHY cmd... &`) so `$!` is the job's PID.
+_nohup_awake() {
+  local why=$1
+  shift
+  if command -v gnome-session-inhibit >/dev/null &&
+     gnome-session-inhibit --list >/dev/null 2>&1; then
+    set -- gnome-session-inhibit --inhibit suspend:idle --reason "$why" "$@"
+  fi
+  exec nohup systemd-inhibit --what=sleep:idle:handle-lid-switch \
+    --why="$why" "$@"
 }
 
 ## Print seconds until a clock time (next occurrence) or for N[s|m|h|d].

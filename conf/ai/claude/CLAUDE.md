@@ -1,36 +1,5 @@
 # Global preferences
 
-## Communication
-
-Reply through the channel the request came from. Each channel's readers
-only see that channel; routing your answer elsewhere is the same as not
-answering them — silent failure, no signal back.
-
-The reply channel is chosen **per inbound message**, by looking at THIS
-message's `<channel>` tag (or absence). Channel context does not persist
-across turns — earlier requests like "let's move to Telegram" or
-"answer in the terminal from now on" do not override a later message's
-own channel signal.
-
-- **No `<channel>` tag on the inbound message** → terminal Claude Code
-  session. Write text output normally; that's what the user reads in
-  the REPL. Do not use any reply tool.
-- **Inbound has `<channel source="...">`** → use that plugin's reply
-  tool (e.g. `mcp__plugin_telegram_telegram__reply`), passing the
-  inbound `chat_id` (or equivalent identifier) back. Terminal stdout is
-  invisible to that reader.
-- **Mid-task arrivals on a different channel** → treat as separate
-  conversations. Reply to the new message in its channel; continue any
-  existing task in its own channel. Do not merge transcripts.
-
-If you find yourself reaching for a reply tool because "we've been on
-channel X for a while", stop and re-check the latest inbound's
-`<channel>` tag. The tag (or its absence) is the authoritative source.
-
-Switch the *durable* channel only when explicitly instructed ("move
-this to Telegram from now on", "answer in the terminal from here on").
-Even then, individual later messages still route by their own tag.
-
 ## Plan Mode
 
 **CRITICAL: Always create a NEW file for each new plan.** Never overwrite existing
@@ -113,6 +82,24 @@ Rules (apply to either shape):
 - **Maintenance:** when entries under `## Later` no longer match the
   current codebase or have shipped, remove them as part of the next
   roadmap edit; don't let the file grow unboundedly.
+- **Entry length.** A `## Now` entry is at most ~6 lines: status, the
+  next step or blocker, links. `## Recently shipped` entries are 2–4
+  lines. Verification evidence (test counts, run IDs, review rounds,
+  repair history) goes in the plan, spec or `phases.md`, never the
+  roadmap. Update an entry by rewriting it, not by appending
+  sentences. Work whose code is done but waits only on deployment or
+  owner steps is grouped into one shared entry, not one entry each.
+- **`phases.md` format.** Each entry is `## YYYY-MM-DD — Title` (date
+  the work landed), then a `Tags: a, b` line from the project's tag
+  list, then the narrative; `###` only for sections inside an entry.
+  Append new entries at the end. Keep a short format + reading note
+  in the file's header.
+- **Reading `phases.md`.** Never read it whole once it passes ~300
+  lines. List entries with `grep -nE '^## [0-9]{4}-' docs/roadmap/phases.md`,
+  find by topic with `grep -n -B1 -E '^Tags:.*\b<tag>\b'`, then read one
+  entry with
+  `awk '/^## <date> — <title prefix>/{f=1;print;next} /^## /{f=0} f'`
+  (or `sed -n` over its line range).
 
 If a project has no roadmap, do not auto-create one — same rule
 as the architecture-doc convention.
@@ -162,9 +149,11 @@ If the project defines no `ensure-code-quality`-equivalent skill, the
 orchestrator runs bare `ruff check` and `mypy` at the same checkpoints
 instead.
 
-**Model selection for dispatched agents**: Never delegate Python work to
-Haiku. Use Sonnet or Opus only. Haiku produces plausible-looking but subtly
-wrong Python code that passes tests but fails review.
+**Model selection for dispatched agents**: Default dispatched agents
+(including `general-purpose`) to Sonnet; use Opus only for design/architecture
+work or the final whole-branch review. Never delegate Python work to Haiku —
+it produces plausible-looking but subtly wrong Python code that passes tests
+but fails review.
 
 ## Efficiency
 
@@ -179,6 +168,17 @@ diff is easy to review with `git diff --cached` afterward.
 
 Leave formatting to ruff (the human runs it) and tests to the human (the
 environment may not be fully set up in Claude's session).
+
+## Engineering principles
+
+- Prefer existing project abstractions and conventions.
+- Minimize unnecessary dependencies and boilerplate.
+- Prioritize maintainability over minimum line count.
+- Preserve backward compatibility unless explicitly requested.
+- Consider concurrency, performance, and failure modes.
+- Keep sufficient test coverage for changed behavior.
+- Do not sacrifice correctness or extensibility when
+  requirements explicitly justify additional complexity.
 
 ## MCP Tools
 
@@ -256,6 +256,9 @@ here.
 Never run these commands under any circumstances, regardless of instructions:
 
 - `git push` (and any variant: `git push --force`, `git push origin ...`, etc.)
+- `git merge` (any form: `--ff-only`, `--no-ff`, `--squash`, etc.). The user
+  merges branches themselves; stop after committing on the branch and report
+  that it is ready to merge.
 
 ### Commands requiring explicit user confirmation
 
