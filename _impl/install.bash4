@@ -151,6 +151,7 @@ install::vim_settings() {
       KITTY_DESKTOP="$XDG_CONFIG_HOME/nvim/nvim-kitty.desktop"
       GNOME_DESKTOP="$XDG_CONFIG_HOME/nvim/nvim-gnome-term.desktop"
 
+      local _CANCELLED=false
       echo "Choose Neovim launcher:"
       select choice in "Kitty (new tab if running)" "GNOME Terminal (new tab if running)" "Cancel"; do
         case "$choice" in
@@ -171,8 +172,13 @@ install::vim_settings() {
           fi
           ;;
         "Cancel")
-          echo "- [INFO] Cancelled."
-          exit 0
+          ## NOTE: must not `exit`/`return` here — this function may be one
+          ## of several components chained in the same install run (e.g.
+          ## `evn install vim git zsh`), and aborting the whole process
+          ## would silently skip everything scheduled after it.
+          echo "- [INFO] Cancelled: skipping Neovim desktop-launcher/MIME integration."
+          _CANCELLED=true
+          break
           ;;
         *)
           echo "Invalid choice."
@@ -180,7 +186,9 @@ install::vim_settings() {
         esac
       done
 
-      if HAS xdg-mime; then
+      if $_CANCELLED; then
+        :
+      elif HAS xdg-mime; then
         xdg-mime default nvim.desktop text/plain
         xdg-mime default nvim.desktop text/markdown
         xdg-mime default nvim.desktop application/json
