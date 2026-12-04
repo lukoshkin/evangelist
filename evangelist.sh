@@ -46,7 +46,7 @@ main() {
     update)         control::update $2 ;;
     reinstall)      control::reinstall $2 ;;
     uninstall)      control::uninstall ;;
-    checkhealth)    control::checkhealth ;;
+    checkhealth)    shift; control::checkhealth "$@" ;;
     --version)      control::version ;;
     *)              control::help ;;
   esac

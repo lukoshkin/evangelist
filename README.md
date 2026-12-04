@@ -41,7 +41,9 @@ and the setup script will become more universal and cross-platform.
    ```
 
 2. **Install at least minimal list of prerequisites**  
-   Run `./evangelist.sh checkhealth` for help on Linux. On macOS, run
+   Run `./evangelist.sh checkhealth` for help on Linux (add
+   `--nvim-minimal` to preview health for the lightweight `NVIM_MINIMAL=1`
+   Neovim profile without exporting the variable first). On macOS, run
    `./sudo.builder.macos.zsh` first if Homebrew Bash and the common CLI
    dependencies are not installed yet.
 

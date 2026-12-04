@@ -29,6 +29,7 @@ control::help() {
 
   echo -e '\nCommands:\n'
   printf '  %-18s Show the installation status or readiness to install.\n' 'checkhealth'
+  printf '  %-18s Preview health for the NVIM_MINIMAL Neovim profile.\n' 'checkhealth --nvim-minimal'
   printf '  %-18s Install one or all of the specified setups: bash zsh git vim tmux jupyter kitty hammerspoon systemd ai llmm.\n' 'install [--clean]'
   printf '  %-18s Install with extensions if they are provided (beta).\n' 'install+'
   printf '  %-18s Update the repository and installed configs.\n' 'update'
@@ -42,6 +43,12 @@ control::help() {
 }
 
 control::checkhealth() {
+  ## Lets you preview health for a Neovim profile without exporting
+  ## NVIM_MINIMAL first: `evn checkhealth --nvim-minimal`. Falls back to
+  ## the (already exported) $NVIM_MINIMAL when the flag isn't given.
+  local NVIM_MINIMAL=${NVIM_MINIMAL:-0}
+  [[ "$*" == *--nvim-minimal* ]] && NVIM_MINIMAL=1
+
   local components
   utils::get_installed_components
 
@@ -82,16 +89,27 @@ control::checkhealth() {
   VIM_DEPS=(
     r:'nvim vim':neovim r:curl
     o:'pip pip3':pip3 o:'node nodejs conda':npm
+    o:htmlbeautifier
     +:node:node:12.12 +:ninja:ninja +:rg:ripgrep +:cmake:cmake
   )
   GIT_DEPS=(r:git o:delta)
+
+  ## `nvim-treesitter` (main branch) shells out to the `tree-sitter` CLI to
+  ## build/install parsers. NVIM_MINIMAL=1 skips parser auto-install
+  ## entirely, so the CLI is only optional then (NVIM_MINIMAL_PYTS=1 can
+  ## still opt the Python parser back in). Otherwise it's required.
+  if [[ $NVIM_MINIMAL == 1 ]]; then
+    VIM_DEPS+=(o:tree-sitter:tree-sitter-cli)
+  else
+    VIM_DEPS+=(r:tree-sitter:tree-sitter-cli)
+  fi
 
   if utils::is_macos; then
     VIM_DEPS+=(o:pbcopy +:fd:fd +:xelatex:mactex +:cc:'Xcode Command Line Tools')
     GIT_DEPS=(r:git o:delta:git-delta)
   else
     ZSH_DEPS+=(o:transset:x11-apps)
-    VIM_DEPS+=(o:xclip +l:libxcb-xinerama0 +:fd-find:fd-find +:xelatex:texlive-xetex +:gcc:build-essential)
+    VIM_DEPS+=(o:xclip +l:libxcb-xinerama0 +:fd-find:fd-find +:xelatex:texlive-xetex +:gcc:build-essential +:gem:ruby-full)
   fi
 
   [[ -z $LANG ]] && utils::is_linux &&
@@ -104,7 +122,9 @@ control::checkhealth() {
   write::modulecheck ZSH "${ZSH_DEPS[@]}"
   write::modulecheck VIM "${VIM_DEPS[@]}"
   ## Many plugins require node (particularly CoC).
-  ## `nvim-treesitter` wants gcc compiler, `telescope-fzf-native` wants CMake.
+  ## `nvim-treesitter` wants gcc compiler and the `tree-sitter` CLI,
+  ## `telescope-fzf-native` wants CMake. `htmlbeautifier` is installed via
+  ## `gem`, which on Linux comes from the `ruby-full` apt package.
   ## Clipboard, fd, and LaTeX package names differ between Linux and macOS.
   write::modulecheck JUPYTER r:'pip pip3':pip3 r:git
   write::modulecheck TMUX r:tmux
