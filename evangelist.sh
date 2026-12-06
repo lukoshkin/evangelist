@@ -43,7 +43,7 @@ main() {
     save)           backup::save ;;
     load)           backup::load ;;
 
-    update)         control::update $2 ;;
+    update)         shift; control::update "$@" ;;
     reinstall)      control::reinstall $2 ;;
     uninstall)      control::uninstall ;;
     checkhealth)    shift; control::checkhealth "$@" ;;

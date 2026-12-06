@@ -18,13 +18,16 @@ class TestDiscover(unittest.TestCase):
         )
         (claude / "commands" / "bare.md").write_text("just a body line\n")
         (claude / "scripts").mkdir()
-        (claude / "CLAUDE.md").write_text("global instructions\n")
 
     def test_discovers_all_artifact_kinds(self):
         with tempfile.TemporaryDirectory() as tmp:
             claude = Path(tmp) / "claude"
             self._build(Path(tmp))
-            src = discover(claude)
+            src = discover(claude, Path(tmp) / "missing.md")
+            self.assertIsNone(src.instructions)
+            installed = Path(tmp) / "CLAUDE.md"
+            installed.write_text("global instructions\n")
+            src = discover(claude, installed)
 
         self.assertEqual([s.name for s in src.skills], ["demo"])
         self.assertEqual(sorted(c.name for c in src.commands), ["bare", "do_it"])

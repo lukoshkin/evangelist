@@ -11,7 +11,7 @@ def _codex_skill_body(name: str, body: str) -> str:
     body = rewrite_script_paths(body)
 
     if name == "bootstrap-project-docs":
-        body = body.replace("CLAUDE.md", "AGENTS.md")
+        # CLAUDE.md stays: the skill itself picks CLAUDE.md vs AGENTS.md per project
         body = body.replace("Claude sessions", "Codex sessions")
 
     if name == "jira-bootstrap":

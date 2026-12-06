@@ -57,6 +57,30 @@
     "parallel-tasks": "off"
   },
   "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=~/.claude/scripts/check_roadmap.py; [ -f \"$f\" ] && command -v python3 >/dev/null || exit 0; python3 \"$f\" --hook post-edit",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=~/.claude/scripts/check_roadmap.py; [ -f \"$f\" ] && command -v python3 >/dev/null || exit 0; python3 \"$f\" --hook session-start",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

@@ -34,6 +34,7 @@ control::help() {
   printf '  %-18s Install with extensions if they are provided (beta).\n' 'install+'
   printf '  %-18s Update the repository and installed configs.\n' 'update'
   printf '  %-18s Deploy local (uncommitted) config changes without pulling.\n' 'update --local'
+  printf '  %-18s Only these installed components; ai, systemd, nvim, llmm rerun even unchanged.\n' 'update [-l] NAME..'
   printf '  %-18s Force update of the repository in case of merge conflicts.\n' 'reinstall'
   printf '  %-18s Roll back to the original settings.\n\n' 'uninstall'
 
@@ -267,6 +268,20 @@ control::install() {
   fi
 }
 
+## Component selection for control::update: ONLY holds the names given on
+## the command line (dynamic scope). Empty ONLY means every installed one.
+update::installed() {  # literal name, successfully installed (":1")
+  sed '1,/^Installed/d' .update-list | grep -qxF "$1:1"
+}
+
+update::named() {
+  [[ " ${ONLY[*]} " == *" $1 "* ]]
+}
+
+update::wants() {
+  update::installed "$1" && { ((${#ONLY[@]} == 0)) || update::named "$1"; }
+}
+
 ## Update installed configs from the remote repository.
 control::update() {
   HAS git || {
@@ -278,8 +293,20 @@ control::update() {
     exit
   }
 
-  local LOCAL=false
-  [[ $1 == --local || $1 == -l ]] && { LOCAL=true; shift; }
+  local LOCAL=false SKIP=false ONLY=() name
+  for name in "$@"; do
+    case $name in
+    --local | -l) LOCAL=true ;;
+    SKIP) SKIP=true ;;
+    *) ONLY+=("$name") ;;
+    esac
+  done
+  for name in "${ONLY[@]}"; do
+    update::installed "$name" || {
+      ECHO2 "'$name' is not installed here; use: evangelist install $name"
+      exit 1
+    }
+  done
 
   local BRANCH UPD
   BRANCH=$(git rev-parse --abbrev-ref HEAD)
@@ -295,18 +322,24 @@ control::update() {
       base="origin/$BRANCH"
     ECHO "Deploying local changes (vs $base).."
     UPD=$(git diff --name-only "$base")
-    [[ -z "$UPD" ]] && {
+    [[ -z "$UPD" ]] && ((${#ONLY[@]} == 0)) && {
       ECHO 'No local changes to deploy.'
       exit
     }
   else
-    [[ $1 != SKIP ]] && ECHO Checking for updates..
+    $SKIP || ECHO Checking for updates..
 
     git fetch -q
     UPD=$(git diff --name-only ..origin/"$BRANCH")
-    [[ -z "$UPD" ]] && {
+    [[ -z "$UPD" ]] && ((${#ONLY[@]} == 0)) && {
       ECHO Up to date.
       exit
+    }
+    ## A named update must not merge upstream changes it won't deploy:
+    ## the skipped components would never see that diff again.
+    [[ -n "$UPD" ]] && ((${#ONLY[@]})) && {
+      ECHO2 "Upstream changes are pending; run 'evangelist update' (all components) first."
+      exit 1
     }
 
     SRC=(evangelist.sh _impl)
@@ -316,7 +349,7 @@ control::update() {
     ## E.g.: If the structure of '.update-list' changes during development,
     ##       one must rewrite the file if it was generated
     ##       with old installation scripts.
-    if [[ $1 != SKIP ]] && utils::str_has_any "$UPD" "${SRC[@]}"; then
+    if ! $SKIP && utils::str_has_any "$UPD" "${SRC[@]}"; then
       local local_ahead
       local_ahead=$(git diff --name-only "origin/$BRANCH..HEAD" -- "${SRC[@]}" 2>/dev/null)
 
@@ -327,26 +360,28 @@ control::update() {
 
         git checkout "origin/$BRANCH" -- "${SRC[@]}"
 
-        $BASH "$0" update SKIP
+        $BASH "$0" update SKIP "${ONLY[@]}"
         exit
       fi
     fi
 
-    ECHO 'Updating installed components if any..'
-    write::commit_messages "$BRANCH"
-    git merge "origin/$BRANCH" || exit 1
+    if [[ -n "$UPD" ]]; then
+      ECHO 'Updating installed components if any..'
+      write::commit_messages "$BRANCH"
+      git merge "origin/$BRANCH" || exit 1
+    fi
   fi
 
   ## TODO: Rewrite 'case + if' to 'if + case' ? too cumbersome now
   for OBJ in $(sed '/nvim/d' <<<"$UPD"); do
     case ${OBJ##*/} in
     inputrc)
-      grep -q '^bash' .update-list &&
+      update::wants bash &&
         cp $OBJ ~
       ;;
 
     bashrc)
-      if grep -q '^bash' .update-list; then
+      if update::wants bash; then
         sed "/>SED-UPDATE/,/<SED-UPDATE/{
             />SED-UPDATE/r $OBJ
             d
@@ -363,7 +398,7 @@ control::update() {
       ## Note, that no commands are applied to inserted text.
 
     zshenv)
-      if grep -q '^zsh' .update-list; then
+      if update::wants zsh; then
         sed "/>SED-UPDATE/,/<SED-UPDATE/{
             />SED-UPDATE/r $OBJ
             d
@@ -379,7 +414,7 @@ control::update() {
       ## Without this case, the generic 'zsh/' catch-all below would copy
       ## it in as "$ZDOTDIR/zshrc" (no dot), leaving the active .zshrc
       ## stale and creating a stray extra file.
-      if grep -q '^zsh' .update-list; then
+      if update::wants zsh; then
         ZDOTDIR=$(zsh -c 'echo $ZDOTDIR')
 
         ## install::zsh_settings appends a `conda init` block (or, on the
@@ -404,7 +439,7 @@ control::update() {
       ;;
 
     tmux.conf)
-      if grep -q '^tmux' .update-list; then
+      if update::wants tmux; then
         ## A more stable way to determine the version of Tmux:
         # TMUXV=$(tmux -V | sed -En 's/^tmux ([.0-9]+).*/\1/p')
 
@@ -416,27 +451,27 @@ control::update() {
       ;;
 
     custom.js)
-      grep -q '^jupyter' .update-list &&
+      update::wants jupyter &&
         cp $OBJ "$(jupyter --config-dir)"/custom/custom.js
       ;;
 
     notebook.json)
-      grep -q '^jupyter' .update-list &&
+      update::wants jupyter &&
         cp $OBJ "$(jupyter --config-dir)"/nbconfig/notebook.json
       ;;
 
     *)
-      if [[ $OBJ =~ ^conf/kitty/ ]] && grep -q '^kitty' .update-list; then
+      if [[ $OBJ =~ ^conf/kitty/ ]] && update::wants kitty; then
         ## Preserve the tree under conf/kitty/ (e.g. os/linux.conf) instead
         ## of flattening every file into the kitty root, matching how
         ## install::kitty_settings deploys with `cp -R`.
         rel=${OBJ#conf/kitty/}
         mkdir -p "$XDG_CONFIG_HOME/kitty/$(dirname "$rel")"
         cp "$OBJ" "$XDG_CONFIG_HOME/kitty/$rel"
-      elif [[ $OBJ =~ hammerspoon/ ]] && grep -q '^hammerspoon' .update-list; then
+      elif [[ $OBJ =~ hammerspoon/ ]] && update::wants hammerspoon; then
         mkdir -p "$HOME/.hammerspoon"
         cp $OBJ "$HOME/.hammerspoon/"
-      elif [[ $OBJ =~ zsh/ ]] && grep -q '^zsh' .update-list; then
+      elif [[ $OBJ =~ zsh/ ]] && update::wants zsh; then
         ZDOTDIR=$(zsh -c 'echo $ZDOTDIR')
         cp $OBJ "$ZDOTDIR"
       fi
@@ -447,15 +482,15 @@ control::update() {
   ## Only re-apply when actual install inputs changed. README, apply.sh,
   ## setup-zram.sh edits are doc-only / manual-path-only and shouldn't
   ## trigger a sudo prompt and an oomd restart.
-  if utils::is_linux \
-    && grep -qE '^conf/systemd/(files/|launchers/|setup-app-priorities\.sh)' <<<"$UPD" \
-    && grep -q '^systemd' .update-list; then
+  ## A component named on the command line reruns even without changes.
+  if utils::is_linux && update::wants systemd \
+    && { update::named systemd \
+      || grep -qE '^conf/systemd/(files/|launchers/|setup-app-priorities\.sh)' <<<"$UPD"; }; then
     install::systemd_settings
   fi
 
-  if grep -qE '^conf/ai/' <<<"$UPD" \
-    && grep -vE '^conf/ai/llmm/' <<<"$UPD" | grep -qE '^conf/ai/' \
-    && grep -q '^ai' .update-list; then
+  if update::wants ai \
+    && { update::named ai || grep -vE '^conf/ai/llmm/' <<<"$UPD" | grep -qE '^conf/ai/'; }; then
     ECHO 'Refreshing AI-assistant config..'
     local ai_state="${XDG_STATE_HOME:-$HOME/.local/state}/evangelist"
     local ai_mode ai_tool
@@ -464,7 +499,7 @@ control::update() {
     bash "$EVANGELIST/conf/ai/install.sh" "$ai_mode" "$ai_tool"
   fi
 
-  if grep -q '^llmm' .update-list; then
+  if update::wants llmm; then
     local _llmm_src="${LLMM_SRC:-${XDG_DATA_HOME:-$HOME/.local/share}/llmm/src}"
     if [ -f "$_llmm_src/install.sh" ]; then
       ECHO 'Refreshing llmm..'
@@ -474,7 +509,7 @@ control::update() {
     fi
   fi
 
-  if grep -qE '^n?vim' .update-list; then
+  if update::wants nvim || update::wants vim; then
     local assembly
     assembly=$(grep 'VIM ASSEMBLY:' .update-list | cut -d ':' -f2)
 

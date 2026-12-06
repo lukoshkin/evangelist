@@ -3,8 +3,9 @@
 ## the other assistants. Invoked by evangelist's `ai` component.
 ## Usage: install.sh [MODE] [TOOL] [--force]
 ##   MODE  = 1 (scripted + finalize) | 2 (delegate)             — default 1
-##   TOOL  = claude | codex | copilot | cursor | all            — default all
-##           `claude` only symlinks Claude artifacts, skipping conversion.
+##   TOOL  = claude | codex | copilot | cursor | all, or a comma list
+##           (e.g. claude,codex)                                 — default all
+##           Claude artifacts are always linked; the rest are converted.
 ##   --force  Back up existing regular files at the symlink targets to
 ##            <file>.pre-evangelist.bak. Without it, the script refuses
 ##            to touch any user-owned file in ~/.claude and exits 1.
@@ -25,6 +26,13 @@ for _arg in "$@"; do
 done
 MODE="${_positional[0]:-1}"
 TOOL="${_positional[1]:-all}"
+
+## The CLAUDE.md assembler and the converter need Python 3.10+; check
+## before touching ~/.claude so a failure leaves the old setup intact.
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null || {
+  echo "conf/ai/install.sh: needs python3 >= 3.10" >&2
+  exit 1
+}
 
 ## --- symlink the canonical Claude artifacts into ~/.claude ---
 mkdir -p "$HOME/.claude"
@@ -58,29 +66,26 @@ for item in "${CLAUDE_ITEMS[@]}"; do
 done
 echo "Linked Claude Code artifacts into ~/.claude"
 
-## CLAUDE.md is a per-machine copy, never a symlink: the repo version is
-## the union across environments and each environment must trim it.
-_claude_md="$HOME/.claude/CLAUDE.md"
-if [[ -L "$_claude_md" ]]; then
-  rm -f "$_claude_md"
-fi
-if [[ ! -e "$_claude_md" ]]; then
-  cp "$CLAUDE_SRC/CLAUDE.md" "$_claude_md"
-  echo "Copied CLAUDE.md to $_claude_md (not linked)."
-  echo "Ask your assistant to adapt it to this machine: remove sections that don't apply here."
-fi
-
-[[ "$TOOL" == claude ]] && exit 0
+## CLAUDE.md is generated per machine from claude/instructions/ modules,
+## selected by $XDG_STATE_HOME/evangelist/ai-profile (tier=, modules=) and
+## extended by .../ai-local.md. A hand-adapted copy (no generated marker)
+## is kept until the user deletes it.
+( cd "$AI_DIR" && python3 -m convert.instructions --install "$HOME/.claude/CLAUDE.md" )
 
 ## --- other-tool conversion ---
+_tools=()
+for _t in ${TOOL//,/ }; do
+  case $_t in
+  all) _tools=(codex copilot cursor); break ;;
+  claude) ;;
+  codex | copilot | cursor) _tools+=("$_t") ;;
+  *) echo "install.sh: unknown tool '$_t'" >&2; exit 1 ;;
+  esac
+done
+[[ -n "${_tools[*]-}" ]] || exit 0  # nounset-safe on bash 3.2
+
 PROMPT_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/evangelist/ai-migration"
 mkdir -p "$PROMPT_DIR"
-
-if [[ "$TOOL" == all ]]; then
-  _tools=(codex copilot cursor)
-else
-  _tools=("$TOOL")
-fi
 
 render() {
   ## render <tool> <template> <out> <phase> — substitute placeholders
@@ -138,11 +143,9 @@ recorded_tested_version() {
 }
 
 if [[ "$MODE" == "1" ]]; then
-  if [[ "$TOOL" == all ]]; then
-    ( cd "$AI_DIR" && python3 -m convert.convert )
-  else
-    ( cd "$AI_DIR" && python3 -m convert.convert --tool "$TOOL" )
-  fi
+  for tool in "${_tools[@]}"; do
+    ( cd "$AI_DIR" && python3 -m convert.convert --tool "$tool" )
+  done
   for tool in "${_tools[@]}"; do
     render "$tool" "$AI_DIR/convert/prompts/finalize.md.tmpl" \
       "$PROMPT_DIR/$tool-FINALIZE.md" "finalize"

@@ -47,7 +47,9 @@ def _split_frontmatter(text: str) -> tuple[dict[str, str], str]:
     return meta, match.group(2)
 
 
-def discover(claude_dir: Path) -> Sources:
+def discover(claude_dir: Path, instructions: Path) -> Sources:
+    """``instructions`` is the installed, per-machine global instructions
+    file, so every tool gets the same module selection as Claude."""
     skills: list[Skill] = []
     skills_root = claude_dir / "skills"
     if skills_root.is_dir():
@@ -62,7 +64,6 @@ def discover(claude_dir: Path) -> Sources:
             meta, body = _split_frontmatter(entry.read_text())
             commands.append(Command(name=entry.stem, frontmatter=meta, body=body))
 
-    instructions = claude_dir / "CLAUDE.md"
     scripts_dir = claude_dir / "scripts"
 
     return Sources(

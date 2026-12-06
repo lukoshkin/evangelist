@@ -55,7 +55,7 @@ class TestCodexAdapter(unittest.TestCase):
         bootstrap = codex._codex_skill_body(
             "bootstrap-project-docs", "CLAUDE.md for Claude sessions"
         )
-        self.assertEqual(bootstrap, "AGENTS.md for Codex sessions")
+        self.assertEqual(bootstrap, "CLAUDE.md for Codex sessions")
 
         jira_source = '  4. Add to `~/.claude/settings.local.json`: `{ "env": { "JIRA_AUTH_TOKEN": "<token>" } }`\n  5. Start a new Claude Code session so the var is loaded, then retry.'
         jira = codex._codex_skill_body("jira-bootstrap", jira_source)

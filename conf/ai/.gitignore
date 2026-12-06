@@ -5,7 +5,6 @@ claude/*
 !claude/commands
 !claude/skills
 !claude/scripts
-!claude/CLAUDE.md
 !claude/instructions
 !claude/statusline*sh
 !claude/settings.json

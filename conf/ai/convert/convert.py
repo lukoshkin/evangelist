@@ -29,7 +29,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    sources = discover(claude_dir())
+    instructions = Path.home() / ".claude" / "CLAUDE.md"
+    if not instructions.is_file():
+        # emit() would delete previously converted instructions otherwise
+        raise SystemExit(f"{instructions} missing: run conf/ai/install.sh first")
+    sources = discover(claude_dir(), instructions)
     home = Path.home()
     tools = [args.tool] if args.tool else sorted(_ADAPTERS)
 

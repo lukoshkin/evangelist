@@ -8,7 +8,10 @@ Cursor. See `docs/specs/2026-05-16-ai-assistant-portability-design.md`.
 
 `evangelist install ai [--tool T] [--mode M]`
 
-- `--tool codex|copilot|cursor|all` — which assistant(s) to target.
+- `--tool claude|codex|copilot|cursor|all`, or a comma list such as
+  `claude,codex` — the assistants installed on this machine (Claude
+  artifacts are always linked). Which tools a *project* uses is declared
+  in the project itself (`AI tools:` in its `AGENTS.md`/`CLAUDE.md`).
 - `--mode 1|2` — `1` runs the converter, then emits per-tool finalization
   prompts (the assistant QAs the output, handles tool-native local config
   the converter intentionally skips, and refreshes the tested-version
@@ -22,12 +25,41 @@ under `$XDG_STATE_HOME/evangelist/` (`ai-tool`, `ai-mode`) and reused by
 `evangelist update ai`. Rendered prompts land in
 `$XDG_CACHE_HOME/evangelist/ai-migration/`.
 
+## Per-machine profile
+
+`~/.claude/CLAUDE.md` is generated from the modules in
+`claude/instructions/` (top level: on by default; `inactive/`: opt-in).
+Two optional files under `$XDG_STATE_HOME/evangelist/` adapt it:
+
+- `ai-profile` — `key=value` lines:
+  - `tier=lean|standard` (default `standard`). `lean` defaults the modules
+    to `core` and `living-docs` plus the doc-schema modules and makes the roadmap hooks
+    token-cheap (a one-line note instead of a blocking prune).
+  - `docs=solo|jira|solo jira` (default `solo`) — the doc schemas used on
+    this machine: `solo` (work tracked in a roadmap, usually a single
+    maintainer) and/or `jira` (`tickets/` + `uncategorized/`,
+    Jira-tracked, under `$JIRA_DOCS_DIR` — e.g. a OneDrive folder set
+    in `~/.env` — or the repo's gitignored `docs/` when unset). Selects the `docs-<schema>` modules and is the default
+    `bootstrap-project-docs` offers.
+  - `modules=core docs-solo ...` — an explicit list, in order (may name
+    `inactive/` modules); overrides the two keys above.
+- `ai-local.md` — machine-only notes, appended last.
+
+Codex `AGENTS.md` and Copilot instructions are converted from the
+generated file, so every assistant gets the same slice. A hand-adapted
+`~/.claude/CLAUDE.md` (no generated marker) is kept; delete it to switch.
+Preview the result with `python3 -m convert.instructions`.
+A plain `evangelist update` regenerates only when `conf/ai/` changed;
+after editing just `ai-profile` or `ai-local.md`, run
+`evangelist update --local ai`: a named component reruns even unchanged
+(it must be listed in `.update-list`).
+
 ## After editing an artifact
 
-The Claude artifacts are symlinked, so edits are saved immediately (except
-`CLAUDE.md`, which is copied once per machine and adapted locally). The
-other tools' files are generated — run `evangelist update ai` to refresh
-them.
+The Claude artifacts are symlinked, so edits are saved immediately
+(`CLAUDE.md` is generated: edit the modules, not the file). Run
+`evangelist update ai` to regenerate `CLAUDE.md` and the other tools'
+files.
 
 ## Converter
 

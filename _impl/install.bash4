@@ -535,32 +535,32 @@ install::hammerspoon_settings() {
 
 install::ai_settings() {
   ECHO Installing AI-assistant configuration..
+  utils::back_up_original_configs ai  # registers the row; nothing to back up
 
   local mode="$_AI_MODE" tool="$_AI_TOOL" force="${_AI_FORCE:-false}"
 
   if [[ -z $tool ]]; then
-    local tmsg choice
-    tmsg='Which coding assistant to set up?\n'
+    local tmsg choice n
+    tmsg='Which coding assistants to set up? (several: e.g. 1 2)\n'
     tmsg+='  1) claude   2) codex   3) copilot   4) cursor   5) all\n'
-    tmsg+='  (claude = symlink Claude artifacts only, no conversion)\n'
+    tmsg+='  (Claude artifacts are always linked; the others are converted)\n'
     NOTE 210 "$tmsg"
-    read -p '(1|2|3|4|5): ' choice
-    case $choice in
-    1) tool=claude ;;
-    2) tool=codex ;;
-    3) tool=copilot ;;
-    4) tool=cursor ;;
-    5) tool=all ;;
-    *)
-      ECHO2 "Invalid choice: '$choice'"
-      return 1
-      ;;
-    esac
+    read -p '(1-5, space-separated): ' choice
+    local -a picked=() names=(claude codex copilot cursor all)
+    for n in $choice; do
+      [[ $n =~ ^[1-5]$ ]] || {
+        ECHO2 "Invalid choice: '$n'"
+        return 1
+      }
+      picked+=("${names[n - 1]}")
+    done
+    tool=$(IFS=,; echo "${picked[*]}")
   fi
-  [[ $tool =~ ^(claude|codex|copilot|cursor|all)$ ]] || {
-    ECHO2 "Invalid --tool: '$tool' (claude|codex|copilot|cursor|all)"
+  [[ $tool =~ ^(claude|codex|copilot|cursor|all)(,(claude|codex|copilot|cursor|all))*$ ]] || {
+    ECHO2 "Invalid --tool: '$tool' (comma-separated: claude|codex|copilot|cursor|all)"
     return 1
   }
+  [[ ,$tool, == *,all,* ]] && tool=all
 
   ## Conversion mode is irrelevant for tool=claude (no conversion runs).
   if [[ $tool != claude ]]; then
@@ -596,6 +596,7 @@ install::ai_settings() {
 
 install::llmm_settings() {
   ECHO Installing llmm local-LLM manager..
+  utils::back_up_original_configs llmm  # registers the row; nothing to back up
 
   ## Clone the standalone llmm repo if not present, then delegate to its
   ## install.sh. All logic lives in the standalone repo; this is a thin shim.

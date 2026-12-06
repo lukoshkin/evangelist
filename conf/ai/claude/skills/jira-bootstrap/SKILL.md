@@ -22,7 +22,7 @@ Attachments are downloaded by default — pass `--light` to skip.
 ```
 /jira-bootstrap <ticket-id>             # fetch + download attachments
 /jira-bootstrap <ticket-id> --delegate  # also write a context handoff doc
-/jira-bootstrap <ticket-id> --light     # fetch only, skip downloading
+/jira-bootstrap <ticket-id> --light     # throw-away: fetch only, no downloads, no ticket folder
 ```
 
 `--delegate` and `--light` are mutually exclusive — if both are passed, ignore
@@ -45,6 +45,75 @@ Before fetching, detect which Jira integration is available and use the best one
 
 3. **jira_issue.py** (fallback) — if neither of the above is available, use the
    bundled script as described in the procedure below.
+
+Whichever tool fetches the ticket, in a Jira-schema project its files go
+to the ticket folder (next section). With Rovo or `jira-cli`, write the
+fetched issue to `ticket.md` yourself in the same shape as the script's
+output. Use `jira_issue.py download` / `links` for attachments and linked
+pages when `JIRA_URL`/`JIRA_EMAIL`/`JIRA_AUTH_TOKEN` are set; otherwise
+fetch what the tool offers and list the rest under the README's `## Files`.
+
+## Ticket folder (Jira-schema projects)
+
+In a Jira-schema project, resolved as "Doc schemas" in the global
+instructions says (a `Doc schema:` line in the project's instruction file,
+else inferred from `docs/tickets/`), do this first, unless `--light` was
+passed: `--light` is throw-away work, so it loads the ticket into the
+conversation and writes nothing (no folder, no `ticket.md`, no index
+row, no branch). The layout and rules are in "Jira doc schema" in the
+global instructions.
+
+`<root>` is `$JIRA_DOCS_DIR`, or the repo's `docs/` when unset. The ticket
+folder is `"$root/tickets/<ticket-id>"`; quote it in every command, since a
+synced root (OneDrive) often contains spaces.
+
+**Before the first write under a repo's `docs/`** (no `$JIRA_DOCS_DIR`),
+make sure business data can't be committed:
+
+```bash
+git ls-files docs/tickets docs/uncategorized   # must print nothing
+git check-ignore -q docs/tickets docs/uncategorized || echo "not ignored"
+```
+
+If files are already tracked, stop and ask the user. If the folders are
+not ignored, append `docs/tickets/` and `docs/uncategorized/` to
+`.gitignore` and tell the user.
+
+- **Exists** (a resumed ticket): read its `README.md` before anything else
+  and treat `## State` as the working frame; refresh `ticket.md` below.
+- **Missing:** create it with `notes/` and `data/`, add a row to
+  `<root>/tickets/README.md`
+  (`| Key | Type | Title | Repos | Status | Updated |`), and seed
+  `README.md` after fetching (step 1), from:
+
+```markdown
+# <ticket-id> — <summary>
+
+[Jira](<JIRA_URL>/browse/<ticket-id>) · Type: <issue type> · Status: <status>
+
+## State
+
+Not started. Next: <first step from the ticket>.
+
+## Branches
+
+| Repo | Branch | Base | PR | Status |
+|---|---|---|---|---|
+
+## Progress
+
+- <YYYY-MM-DD> — Bootstrapped from Jira.
+
+## Related
+
+## Files
+
+- `ticket.md` — Jira snapshot (<YYYY-MM-DD>).
+```
+
+If the ticket was started without a key under
+`<root>/uncategorized/<repo>/<branch>/`, move that folder here instead of
+seeding, then add `ticket.md` and point the old index row at the key.
 
 ## Procedure (jira_issue.py fallback)
 
@@ -69,27 +138,50 @@ Read the full Markdown output. This gives you: summary, status, type,
 priority, assignee, reporter, description (ADF converted to Markdown),
 attachment list, and all comments with author and date.
 
-### Step 2: Download attachments (skip if --light)
+### Step 2: Download attachments and linked pages (skip if --light)
 
-Run:
-```bash
-python3 ~/.claude/scripts/jira_issue.py <ticket-id> download
-```
-
-Files land in `/tmp/jira/<ticket-id>/`. Read relevant ones (specs, screenshots,
-logs) and include their content in your working context.
-
-### Step 3: Write context handoff doc (if --delegate)
-
-Run the fetch again with `--attachment-dir` so the output includes resolved
-local file links, then save it to `docs/context/<ticket-id>.md`:
+In a Jira-schema project:
 
 ```bash
-python3 ~/.claude/scripts/jira_issue.py <ticket-id> \
-  --attachment-dir /tmp/jira/<ticket-id>
+ticket="$root/tickets/<ticket-id>"
+python3 ~/.claude/scripts/jira_issue.py <ticket-id> download --dir "$ticket/data/attachments"
+python3 ~/.claude/scripts/jira_issue.py <ticket-id> links --dir "$ticket/data/linked"
 ```
 
-Write the output to `docs/context/<ticket-id>.md`. This file is
+`links` collects every URL in the description, comments and the issue's
+remote links, saves Confluence pages from the Jira site as Markdown, and
+writes `data/linked/index.md` listing each URL as fetched or not, with
+the reason (other hosts need their own access: open the important ones
+with whatever tool this session has, e.g. a web fetch for public pages,
+and save them next to the index). Step 3 carries both outcomes into
+`ticket.md`; the README's `## Files` just points at `ticket.md` for them.
+
+Read relevant ones (specs, screenshots, logs, linked pages) and include
+their content in your working context. Outside a Jira-schema project, omit `--dir` (files
+land in `/tmp/jira/<ticket-id>/`).
+
+### Step 3: Write the ticket snapshot (Jira-schema project without --light; else only with --delegate)
+
+Run the fetch again from the ticket folder, so the file links in it are
+relative and survive a synced folder on another machine. The subshell
+keeps your working directory in the repo, and the temp file keeps the
+previous snapshot if the fetch fails:
+
+```bash
+( cd "$ticket" && python3 ~/.claude/scripts/jira_issue.py <ticket-id> \
+    --attachment-dir data/attachments --links-dir data/linked > ticket.md.tmp \
+  && mv ticket.md.tmp ticket.md ) || rm -f "$ticket/ticket.md.tmp"
+```
+
+`ticket.md`'s `## Local Files` lists every attachment, flagging the ones
+not downloaded, and `## Linked pages` lists every URL with its outcome
+(saved page, or why it wasn't fetched). When you later fetch a flagged
+item by other means, save it next to the others and note it in the
+README's `## Files`; `ticket.md` is refreshed, never hand-edited.
+
+Outside a Jira-schema project, write the output (with
+`--attachment-dir /tmp/jira/<ticket-id>` only) to
+`docs/context/<ticket-id>.md`. This file is
 self-contained: description, comments, and a `## Local Files` section with
 image embeds (`![name](path)`) and file links (`[name](path)`) pointing to
 the downloaded attachments. A delegated agent can read this file and work
@@ -100,6 +192,9 @@ entirely from it without Jira access.
 Summarize the ticket in 3–5 sentences: what needs to be done, acceptance
 criteria extracted from the description or comments, any blockers or open
 questions visible in the thread. Make this the working frame for the session.
+
+With `--light`, stop here: no branch, no files. Throw-away work happens
+on whatever is checked out.
 
 ### Step 5: Create a working branch
 
@@ -121,7 +216,7 @@ Otherwise, before writing any code:
    ```bash
    git branch -a | grep -i <ticket-id>
    ```
-   If found, check it out and skip to step 5 below instead of creating a
+   If found, check it out and skip to step 7 below instead of creating a
    new one.
 
 3. **Determine the base branch.** Usually `main`/`master`, sometimes a
@@ -168,14 +263,21 @@ Otherwise, before writing any code:
    uses worktrees), use the `using-git-worktrees` skill instead of a bare
    `checkout -b` — it handles worktree placement and setup.
 
-7. **Confirm before proceeding**: report the branch name and its base to
+7. **Record the branch** (Jira-schema projects): add or update its row
+   in the ticket README's `## Branches` — repo name, branch, base, PR
+   (empty until opened), status — and the repo in the index row's `Repos`
+   (each repo once). Every branch gets its own row, including a second
+   branch in the same repo; when work moves to another repo, run this
+   step there too.
+
+8. **Confirm before proceeding**: report the branch name and its base to
    the user, e.g. "Created `PROJ-123-fix-login-timeout` from `main`
    (up to date)." so a wrong base is caught immediately rather than
    discovered at merge time.
 
 ### Step 6: Proceed
 
-With context loaded, attachments downloaded (unless --light), and a
-branch checked out, proceed with the work the ticket describes. If
-`--delegate` was passed, hand off `docs/context/<ticket-id>.md` (and the
+With context loaded, attachments downloaded, and a branch checked out,
+proceed with the work the ticket describes. If
+`--delegate` was passed, hand off the snapshot from step 3 (and the
 branch name) to the target agent.
