@@ -32,7 +32,7 @@ starting a cross-tool routine.
   let the user decide on those. The author fixes; the reviewer doesn't
   edit.
 - **Handoff.** Between Claude and Codex, hand work over with `/handoff`
-  and pick it up with `/resume-from`. With other tools, write the same
+  and pick it up with `/resume-work`. With other tools, write the same
   content as a Markdown note (goal, done, in flight, next step, binding
   constraints) where the project's `## AI roles` says, else in the
   project's docs or the scratch area, and give the user its path. Either
