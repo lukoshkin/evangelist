@@ -26,8 +26,27 @@ Create a git commit with a concise, repository-appropriate message.
   ask how to proceed instead of silently committing them.
 - Create exactly one commit unless the user explicitly asks for multiple
   commits.
-- Run `git commit` with the selected message. Afterward, report the commit hash
-  and title.
+- Pass the title and the body as two `-m` arguments: git puts the blank line
+  between them itself. Never put both in a single `-m`. Wrap each in a quoted
+  heredoc so the shell leaves backticks, `$` and quotes alone (drop the second
+  `-m` for a title-only commit):
+
+  ```bash
+  git commit -m "$(cat <<'EOF'
+  <title>
+  EOF
+  )" -m "$(cat <<'EOF'
+  <body>
+  EOF
+  )"
+  ```
+
+- Only if the commit succeeded, check that `git log -1 --format=%B | sed -n 2p`
+  prints an empty line (or nothing, for a title-only commit). If it doesn't,
+  repair only the commit you just made: confirm `git rev-parse HEAD` is still
+  its hash, then rerun the same command as `git commit --amend --only` with the
+  same `-m` arguments (`--only` keeps anything staged since out of it).
+  Afterward, report the commit hash and title.
 
 ## Choosing The Style
 
@@ -52,7 +71,8 @@ Create a git commit with a concise, repository-appropriate message.
 - Optional status prefix for incomplete work: `UNFINISHED: ...`, `WIP: ...`.
 - Disambiguate a repeated title with a counter: `Bug fixes (2)`.
 
-**Body** - pick the lightest mode that fits; scale verbosity to change size:
+**Body** - always separated from the title by one blank line. Pick the
+lightest mode that fits; scale verbosity to change size:
 
 - *No body* - a small, single-purpose change. Most one-file / few-line commits
   need only a title.
@@ -100,6 +120,7 @@ Multi-change - grouped bulleted body:
 
 ```text
 Improve CloudWatch logs
+
 + Add tests for the added logger filters.
 + Use the fixed name (specified by the "tag") for all log streams.
 + Suppress warnings that are not relevant to the app operation

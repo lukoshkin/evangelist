@@ -173,6 +173,7 @@ Bootstrapped:
 
 Next:
 - Drop your first roadmap entry under `## Now` when you start work.
+- The repo already has history? `/roadmap-sync` can fill the roadmap from it.
 - When you write your first architecture doc, add a row to the Topic
   Index in docs/architecture/README.md.
 ```
@@ -371,8 +372,8 @@ Doc schema: solo
   scaffold ships empty under self-documenting placeholders; the
   operator fills sections as work proceeds. Do not pre-populate
   `## Now`, `## Recently shipped`, or `## Per-feature deferred
-  work` with guesses based on the repo's current state — that's a
-  separate `upd-roadmap` workflow, not bootstrap.
+  work` with guesses based on the repo's current state — that's
+  `/roadmap-sync`, not bootstrap.
 - **Don't overwrite an existing `docs/roadmap/README.md`,
   `phases.md`, `architecture/README.md`, or any instruction file.** Skip the
   ones that exist, or ask the user before replacing.

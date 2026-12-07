@@ -59,7 +59,7 @@ Rules (apply to either shape):
   `<!-- roadmap-limits: now=8 later=30 lines=250 stale_days=14 -->`.
   When the hook reports overage, prune in the same change; don't
   postpone (on a `tier=lean` machine the hook only notes it, and pruning
-  waits for a dedicated cleanup). Delete shipped/obsolete entries; move the rest per the
+  waits for a dedicated cleanup with `/roadmap-sync`). Delete shipped/obsolete entries; move the rest per the
   routing rule above.
 - **Staleness.** A `## Now` entry untouched for 14+ days (by
   `git blame`) is stale. The session-start hook lists them; raise them

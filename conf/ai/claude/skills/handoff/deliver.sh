@@ -44,7 +44,7 @@ while (($#)); do
       shift ;;
     --clip) mode_clip=1; shift ;;
     --save) save=$2; shift 2 ;;
-    --slug) slug=$2; shift 2 ;;
+    --slug) slug=${2//[^A-Za-z0-9_-]/_}; shift 2 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -66,6 +66,26 @@ else
   ((mode_tmux || mode_clip)) || mode_tmux=1
 fi
 
+# Variables that tie a process to the sending agent's session. Left in, a new
+# tmux server, kitty window or agent inherits them, and Claude started there
+# runs as a child session (CLAUDE_CODE_CHILD_SESSION=1).
+# shortcut: a name list, not the login env; extend it when a new marker var shows up
+AGENT_MARKERS='CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(SESSION|CHILD|MESSAGING|ENTRYPOINT|EXECPATH|STARTER)[A-Z_]*|CODEX_(SANDBOX|THREAD|SESSION)[A-Z_]*|CODEX_TOOL_CALL_ID'
+
+# `-u NAME` flags for the markers in the given `NAME=value` lines
+unset_flags() {
+  { grep -oE "^($AGENT_MARKERS)=" || true; } | tr -d = | sort -u | sed 's/^/-u /' | tr '\n' ' '
+}
+
+# Markers exported by this shell
+AGENT_UNSET=$(env | unset_flags)
+
+# Markers a pane would get: this shell's plus those stored in an existing tmux
+# server (seeded by an earlier, leaky handoff). CLAUDECODE is always dropped.
+pane_unset() {
+  { env; tmux show-environment -g 2>/dev/null; tmux show-environment 2>/dev/null; echo CLAUDECODE=; } | unset_flags
+}
+
 have_tmux() { [[ -n ${TMUX:-} ]] && command -v tmux >/dev/null; }
 have_tmux_bin() { command -v tmux >/dev/null; }
 
@@ -84,7 +104,8 @@ show_session() {
       --cwd "$PWD" tmux attach -t "=$session" >/dev/null 2>&1; then
     echo "delivered: opened kitty tab \"$session\" attached to tmux session $session"
   elif [[ -n ${KITTY_WINDOW_ID:-} && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && command -v kitty >/dev/null; then
-    setsid -f kitty --title "$session" tmux attach -t "=$session" >/dev/null 2>&1
+    # shellcheck disable=SC2086
+    setsid -f env $AGENT_UNSET kitty --title "$session" tmux attach -t "=$session" >/dev/null 2>&1
     echo "delivered: opened a kitty window attached to tmux session $session"
   else
     echo "delivered: started detached tmux session $session — attach with: tmux attach -t $session"
@@ -102,12 +123,16 @@ save_prompt() {
   if [[ $where == plans ]]; then
     dir="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/docs/plans"
     mkdir -p "$dir"
-  else
-    dir=/tmp
   fi
-  path=$(unique_path "$dir/$(date +%F)-$slug-handoff")
-  (umask 077; cp "$prompt_file" "$path")
-  [[ $where == tmp ]] && chmod 600 "$path"
+  # set -e is off inside the $(...) callers use, hence the explicit returns
+  if [[ $where == tmp ]]; then
+    # mktemp creates the file 0600 under an unguessable name: no symlink race in shared /tmp
+    path=$(mktemp "/tmp/$(date +%F)-$slug-handoff.XXXXXX") || return 1
+    cat <"$prompt_file" >"$path" || { rm -f "$path"; return 1; }
+  else
+    path=$(unique_path "$dir/$(date +%F)-$slug-handoff")
+    (umask 077 && cp "$prompt_file" "$path") || return 1
+  fi
   echo "delivered: saved to $path" >&2
   printf '%s\n' "$path"
 }
@@ -155,12 +180,13 @@ paste_tmux() {
     pane=$tmux_target
   else
     if have_tmux; then
-      pane=$(tmux new-window -P -F '#{pane_id}' -n "$to-handoff" -c "$PWD" "env -u CLAUDECODE $to")
+      pane=$(tmux new-window -P -F '#{pane_id}' -n "$to-handoff" -c "$PWD" "env $(pane_unset) $to")
     else
       local session
       session=$(unique_session "$to-$slug")
-      pane=$(tmux new-session -d -P -F '#{pane_id}' -s "$session" -x 200 -y 50 \
-        -c "$PWD" "env -u CLAUDECODE $to")
+      # shellcheck disable=SC2086 # AGENT_UNSET is a list of flags
+      pane=$(env $AGENT_UNSET tmux new-session -d -P -F '#{pane_id}' -s "$session" -x 200 -y 50 \
+        -c "$PWD" "env $(pane_unset) $to")
       show_session "$session"
     fi
     if ! wait_ready "$pane"; then
@@ -179,7 +205,7 @@ shell_quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 # a newline would submit it early.
 deliver_conti() {
   local saved="" invoke msg cmd
-  [[ -n $save ]] && saved=$(save_prompt "$save")
+  if [[ -n $save ]]; then saved=$(save_prompt "$save") || exit 1; fi
   [[ $to == codex ]] && invoke='$resume-work' || invoke=/resume-work
   msg="$invoke $from $session"
   [[ -n $saved ]] && msg+=" Handoff notes: $saved."
